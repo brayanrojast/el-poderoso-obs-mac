@@ -19,7 +19,7 @@ from .codificador import Codificador
 from .config import INICIAL, Config, disimular
 from .escenas import ENTRADAS, geometria, normalizar
 from .graficas import Graficas, fondo
-from .gst import MS, SEG, Entrada, Gst, ahora, al_recibir, crear, error_de, modo_seguro, preparar_decodificadores, video_caps
+from .gst import MS, SEG, Entrada, Gst, ahora, al_recibir, crear, codificador_disponible, error_de, modo_seguro, preparar_decodificadores, video_caps
 from .mezclador import Mezclador
 from .plataforma import actual
 from .plataforma.comun import SIN_COPIA
@@ -140,7 +140,15 @@ class Motor:
         for x in (self.mezcla, *self.codificadores.values(), *self.camaras, self.mic):
             x.start()
         threading.Thread(target=self._vigilar, daemon=True, name="vigia").start()
+        # Elegir el codificador tarda unos segundos: que no se los quite a la primera grabación o transmisión
+        threading.Thread(target=self._elegir_codificador, daemon=True).start()
         threading.Thread(target=rescatar_pendientes, args=(self.cfg.videos,), daemon=True).start()
+
+    def _elegir_codificador(self):
+        try:
+            codificador_disponible()
+        except RuntimeError as e:
+            self.avisar(str(e), "alerta")
 
     def cerrar(self):
         self.parar_demo()
