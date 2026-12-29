@@ -55,4 +55,4 @@ Hay otro Claude trabajando en este VPS, además de servicios en producción.
 - Los videos de escena se cargan al pasar a previo (`Mezclador.calentar`) y con 2 hilos de decodificación: abrirlos en el corte congelaba el vivo.
 - Cortinillas en LZ4, con la descompresión compartida entre horizontal y vertical (zlib por separado no alcanzaba).
 - Una cámara cuenta como "vista" para el rescate solo tras 3 s estable: al conectarse titubea y disparaba la pausa.
-- El repositorio es `brayanrojast/el-poderoso-obs-mac` (privado). `brayanrojast/el-poderoso-obs` es otro proyecto del usuario, en Rust y público: no tocarlo.
+- El repositorio es `brayanrojast/el-poderoso-obs-mac` (público desde el 2026-12-29 por decisión del usuario: no subir nada privado). `brayanrojast/el-poderoso-obs` es otro proyecto del usuario, en Rust y público: no tocarlo.
