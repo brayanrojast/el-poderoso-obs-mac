@@ -4,7 +4,7 @@ import tempfile
 import time
 
 from . import VERSION
-from .gst import SEG, Gst, codificador_disponible, crear, desc_codificador, error_de, existe, video_caps
+from .gst import SEG, Gst, codificador_disponible, crear, desc_codificador, error_de, existe, funciona, video_caps
 from .plataforma import actual
 from .plataforma.comun import nombre_app
 
@@ -55,9 +55,12 @@ def informe(rapido=False):
             L.append("Muestra x264: " + e)
         gpu0 = actual.uso_gpu()
         gpu1 = []
-        for nombre in dict.fromkeys(["vtdec_hw"] * (actual.NOMBRE == "macOS") + actual.DECODIFICADORES + ["avdec_h264"]):
+        for nombre in dict.fromkeys(actual.DECODIFICADORES + ["avdec_h264"]):
             if not existe(nombre):
                 L.append(f"Decodificar  {nombre}: no disponible")
+                continue
+            if nombre != "avdec_h264" and not funciona("dec", nombre):
+                L.append(f"Decodificar  {nombre}: no funciona en este equipo; se usa avdec_h264")
                 continue
             v, e = _cronometrar(f"filesrc location={muestra} ! h264parse ! {nombre} ! videoconvert ! "
                                 "video/x-raw,format=NV12 ! fakesink sync=false async=false", n)
@@ -65,6 +68,9 @@ def informe(rapido=False):
         for nombre in dict.fromkeys(actual.CODIFICADORES + ["x264enc"]):
             if not existe(nombre):
                 L.append(f"Codificar    {nombre}: no disponible")
+                continue
+            if nombre != "x264enc" and not funciona("enc", nombre):
+                L.append(f"Codificar    {nombre}: no funciona en este equipo")
                 continue
             v, e = _cronometrar(f"videotestsrc num-buffers={n} pattern=smpte ! {video_caps(W, H, 30)} ! "
                                 f"{desc_codificador(nombre, 6000, 30)} ! h264parse ! fakesink sync=false async=false", n)

@@ -19,7 +19,7 @@ from .codificador import Codificador
 from .config import INICIAL, Config, disimular
 from .escenas import ENTRADAS, geometria, normalizar
 from .graficas import Graficas, fondo
-from .gst import MS, SEG, Entrada, Gst, ahora, al_recibir, crear, error_de, preparar_decodificadores, video_caps
+from .gst import MS, SEG, Entrada, Gst, ahora, al_recibir, crear, error_de, modo_seguro, preparar_decodificadores, video_caps
 from .mezclador import Mezclador
 from .plataforma import actual
 from .plataforma.comun import SIN_COPIA
@@ -109,6 +109,8 @@ class Motor:
         self.fps_real = {"h": 0.0, "v": 0.0}
         self.salir = threading.Event()
         preparar_decodificadores()
+        if modo_seguro():
+            self.avisar("Modo seguro: la app se cerró de golpe y ahora trabaja sin aceleración de video. Usa más procesador", "alerta")
         for d in self.cfg.d["destinos"]:
             d.setdefault("id", secrets.token_hex(4))
         self.edicion = self.cfg.edicion

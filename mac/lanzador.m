@@ -17,6 +17,7 @@ static NSString *const kReleases = @"https://github.com/brayanrojast/el-poderoso
 @property(strong) id actividad;
 @property BOOL cerrando;
 @property int reinicios;
+@property(strong) NSDate *arranque;
 @end
 
 static NSString *Nombre(void) { return [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleName"]; }
@@ -93,7 +94,11 @@ static NSDictionary *Entorno(void) {
   t.executableURL = [NSURL fileURLWithPath:Python()];
   t.currentDirectoryURL = [NSURL fileURLWithPath:Codigo()];
   t.arguments = [self argumentos];
-  t.environment = Entorno();
+  NSMutableDictionary *e = [Entorno() mutableCopy];
+  // Dos cierres de golpe seguidos: se deja de usar el hardware de video
+  if (self.reinicios >= 2) e[@"PODEROSO_SEGURO"] = @"1";
+  t.environment = e;
+  self.arranque = [NSDate date];
   NSPipe *p = [NSPipe pipe];
   t.standardOutput = p;
   t.standardInput = NSFileHandle.fileHandleWithNullDevice;
@@ -120,10 +125,10 @@ static NSDictionary *Entorno(void) {
     dispatch_async(dispatch_get_main_queue(), ^{ [yo motorTermino:x]; });
   };
   self.motor = t;
-  NSError *e = nil;
-  if (![t launchAndReturnError:&e]) {
+  NSError *falla = nil;
+  if (![t launchAndReturnError:&falla]) {
     self.motor = nil;
-    [self fallo:[NSString stringWithFormat:@"No se pudo abrir el motor: %@", e.localizedDescription]];
+    [self fallo:[NSString stringWithFormat:@"No se pudo abrir el motor: %@", falla.localizedDescription]];
   }
 }
 
@@ -131,6 +136,8 @@ static NSDictionary *Entorno(void) {
   if (t != self.motor) return;
   self.motor = nil;
   if (self.cerrando) { [NSApp replyToApplicationShouldTerminate:YES]; return; }
+  // Si llevaba rato funcionando, no se le acumulan los cierres antiguos
+  if (-self.arranque.timeIntervalSinceNow > 600) self.reinicios = 0;
   if (++self.reinicios <= 5) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self arrancar]; });
   } else {

@@ -7,7 +7,8 @@ from .comun import SIN_COPIA, dispositivos_gst, ejecutar, nombre_app, ordenar_ip
 
 NOMBRE = "macOS"
 # De mayor a menor preferencia. VideoToolbox elige el chip; la app no lo decide.
-DECODIFICADORES = ["vtdec_hw", "vtdec"]
+DECODIFICADORES = ["vtdec_hw"]
+DECODIFICADORES_NO = ["vtdec"]   # sin chip, VideoToolbox es más lento que avdec_h264 y en una máquina virtual cerró la app
 CODIFICADORES = ["vtenc_h264_hw", "x264enc"]
 TEXTO_MICROFONO = "Micrófono o interfaz del Mac"
 

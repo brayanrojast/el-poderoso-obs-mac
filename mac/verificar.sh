@@ -4,7 +4,15 @@ set -euo pipefail
 DMG="$1"
 # macOS no trae `timeout`: cada paso tiene su límite y dice cuál se colgó
 L() { local s=$1; shift; echo "[$(date +%T)] $*" | cut -c1-160 >&2; perl -e 'alarm shift; exec @ARGV or die $!' "$s" "$@" || { local r=$?; [ $r = 142 ] && echo "SE COLGÓ más de $s s: $*" >&2; return $r; }; }
-trap 'r=$?; [ $r = 0 ] || { echo "== Falló ($r). Registro y procesos:"; head -c 7000 "$RUNNER_TEMP/motor$SRT.txt" 2>/dev/null; echo ...; tail -c 7000 "$RUNNER_TEMP/motor$SRT.txt" 2>/dev/null; for x in ~/Library/Logs/DiagnosticReports/*.ips; do [ -f "$x" ] && { echo "CIERRE INESPERADO $x"; grep -E "\"(type|signal|procName|symbol)\"" "$x" | head -40; }; done; tail -60 "${OBS_DATOS:-/x}/registro.log" 2>/dev/null; ps ax -o pid,etime,pcpu,command | grep -i "[p]oderos" | cut -c1-200; }' EXIT
+falla() {
+  r=$?; [ $r = 0 ] && return; set +e +o pipefail
+  echo "== Falló ($r): $DMG"; echo "-- registro"; tail -45 "$OBS_DATOS/registro.log" | cut -c1-220
+  echo "-- motor"; grep -v '^ *File .*lib/python3.13/\|^$' "$RUNNER_TEMP/motor$SRT.txt" | cut -c1-200 | head -90
+  echo "-- cierres"; /usr/bin/python3 mac/cierres.py
+  echo "-- procesos"; ps ax -o pid,etime,pcpu,command | grep "[p]oderos" | cut -c1-160
+  pkill -KILL -f "$A/" ; return $r
+}
+trap falla EXIT
 case "$DMG" in *Colombia*) NOMBRE="La poderosa Colombia"; SRT=9100 ;; *) NOMBRE="El poderoso OBS"; SRT=9001 ;; esac
 A="/Applications/$NOMBRE.app"; X="$A/Contents/MacOS/ElPoderosoOBS"
 M=$(L 120 hdiutil attach -nobrowse "$DMG" | awk -F'\t' '/Volumes/{print $NF}'); rm -rf "$A"; cp -R "$M/$NOMBRE.app" /Applications/; L 60 hdiutil detach "$M" >/dev/null
@@ -14,12 +22,12 @@ grep -q "Componentes: completos" "$RUNNER_TEMP/diag.txt"; grep -q "Conexión seg
 echo "== Demo en la app con ventana"
 L 60 open -n "$A" --stderr "$RUNNER_TEMP/motor$SRT.txt" --env OBS_DEPURAR=75 --env OBS_DATOS="$OBS_DATOS" --env OBS_VIDEOS="$OBS_VIDEOS" --args --demo --camaras-demo 1,2 --baja --puerto 8800 --host-srt 127.0.0.1
 B=http://127.0.0.1:8800; bien=0
-for i in $(seq 60); do
+for i in $(seq 35); do
   S=$(curl -s -m 5 $B/salud || true); echo "$S"
   echo "$S" | grep -q '"camaras": 2' && echo "$S" | grep -qv '"interfaz": 0' && { bien=1; [ "$i" -gt 5 ] && break; }
   sleep 2
 done
-[ $bien = 1 ] || { cat "$OBS_DATOS/registro.log"; exit 1; }
+[ $bien = 1 ] || { echo "No llegaron las dos cámaras"; exit 1; }
 P() { curl -sf -m 40 -H 'X-Poderoso: 1' -d "$1" $B/api/accion; echo; }
 P '{"accion":"grabar","datos":{"activo":true}}'; sleep 5
 P '{"accion":"fundir"}'; sleep 5
@@ -33,6 +41,7 @@ if [ $SRT = 9100 ]; then
   done
 fi
 P '{"accion":"grabar","datos":{"activo":false}}'; sleep 6
+[ "$(grep -c "Modo demo: cámaras" "$OBS_DATOS/registro.log")" = 1 ] || { echo "El motor se reinició solo"; exit 1; }
 cat "$OBS_DATOS/registro.log"; ls -l "$OBS_VIDEOS"
 ls "$OBS_VIDEOS"/*.mp4 >/dev/null
 curl -sf -m 10 $B/api/imagen/h.jpg -o "$RUNNER_TEMP/h.jpg"; file "$RUNNER_TEMP/h.jpg" | grep JPEG

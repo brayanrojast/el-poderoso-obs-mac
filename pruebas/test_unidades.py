@@ -209,3 +209,30 @@ def test_la_direccion_no_lanza_programas_en_cada_consulta(monkeypatch, tmp_path)
     for _ in range(20):
         assert m.estado()["camaras"][0]["url"] == "srt://10.0.0.7:9001"
     assert len(veces) == 1
+
+
+def test_un_codec_que_se_cierra_de_golpe_no_tumba_la_app(monkeypatch):
+    import subprocess
+
+    from poderoso import gst
+    monkeypatch.setattr(gst, "existe", lambda n: True)
+    for k in ("enc_vtenc_h264_hw", "enc_x264enc", "dec_nada"):
+        monkeypatch.delenv("PODEROSO_SONDEO_" + k, raising=False)
+    gst.funciona.cache_clear()
+    monkeypatch.setattr(gst.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, -6, "", ""))
+    assert not gst.funciona("enc", "vtenc_h264_hw") and os.environ["PODEROSO_SONDEO_enc_vtenc_h264_hw"] == "0"
+    monkeypatch.undo()
+    gst.funciona.cache_clear()
+    assert gst.funciona("enc", "x264enc") and not gst.funciona("dec", "nada")
+    gst.funciona.cache_clear()
+    for k in ("enc_vtenc_h264_hw", "enc_x264enc"):
+        os.environ.pop("PODEROSO_SONDEO_" + k, None)
+
+
+def test_modo_seguro(monkeypatch, tmp_path):
+    from poderoso import gst
+    from poderoso.motor import Motor
+    monkeypatch.setenv("PODEROSO_SEGURO", "1")
+    gst._codificador.cache_clear()
+    m = Motor(Config(str(tmp_path / "d"), str(tmp_path / "v")), baja=True)
+    assert gst.codificador_disponible() == "x264enc" and "Modo seguro" in m.avisos[0]["texto"]

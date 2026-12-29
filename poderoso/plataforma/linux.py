@@ -11,7 +11,8 @@ from .comun import dispositivos_gst, ejecutar, nombre_app, ordenar_ips
 log = logging.getLogger("poderoso")
 NOMBRE = "Linux"
 # VA-API si el equipo la tiene; si no, por software. Lo que no exista se omite.
-DECODIFICADORES = ["vah264dec", "avdec_h264"]
+DECODIFICADORES = ["vah264dec"]
+DECODIFICADORES_NO = []
 CODIFICADORES = ["vah264enc", "vah264lpenc", "x264enc"]
 TEXTO_MICROFONO = "Micrófono o interfaz del equipo"
 

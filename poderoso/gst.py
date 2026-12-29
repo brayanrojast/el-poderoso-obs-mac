@@ -1,6 +1,9 @@
 """Base común de GStreamer: reloj y base_time compartidos por todos los pipelines."""
 import functools
 import logging
+import os
+import subprocess
+import sys
 import threading
 
 from .plataforma import actual as _plataforma
@@ -115,23 +118,40 @@ def codificador_disponible():
 
 
 @functools.lru_cache(maxsize=None)
+def funciona(clase, nombre):
+    """¿Sirve de verdad en este equipo? Se prueba en otro proceso: si se cierra de golpe, la app sigue."""
+    from .plataforma import actual
+    from .plataforma.comun import SIN_COPIA
+    if not existe(nombre):
+        return False
+    k = f"PODEROSO_SONDEO_{clase}_{nombre}"   # lo heredan los procesos hijos para no repetir la prueba
+    if k not in os.environ:
+        try:
+            r = subprocess.run([sys.executable, "-m", "poderoso.sondeo", clase, nombre], stdin=subprocess.DEVNULL, capture_output=True,
+                               text=True, timeout=45, env=actual.entorno_hijo(), **SIN_COPIA)
+            bien, detalle = r.returncode == 0, (r.stdout.strip().splitlines() or [f"se cerró de golpe ({r.returncode})"])[-1]
+        except (OSError, subprocess.SubprocessError) as e:
+            bien, detalle = False, type(e).__name__
+        if not bien:
+            log.warning("%s no funciona aquí: %s", nombre, detalle)
+        os.environ[k] = "1" if bien else "0"
+    return os.environ[k] == "1"
+
+
+def modo_seguro():
+    """Todo por software. Lo pide el lanzador si la app se cerró de golpe varias veces."""
+    return os.environ.get("PODEROSO_SEGURO") == "1"
+
+
+@functools.lru_cache(maxsize=None)
 def _codificador():
     """Primer codificador H.264 que de verdad funciona en este equipo."""
     from .plataforma import actual
     pedido = actual.perfil().get("codificador")   # se prueba igual: si falla, siguen los demás
     for n in sorted(actual.CODIFICADORES, key=lambda n: n != pedido):
-        if not existe(n):
-            continue
-        p = crear(f"videotestsrc num-buffers=8 ! {video_caps(640, 360, 30)} ! {desc_codificador(n, 1500, 30)} ! fakesink")
-        try:
-            p.set_state(Gst.State.PLAYING)
-            m = p.get_bus().timed_pop_filtered(8 * SEG, Gst.MessageType.ERROR | Gst.MessageType.EOS)
-            if m is not None and m.type == Gst.MessageType.EOS:
-                log.info("Codificador H.264: %s", n)
-                return n
-            log.warning("%s no funciona aquí: %s", n, error_de(m) if m else "no respondió")
-        finally:
-            p.set_state(Gst.State.NULL)
+        if n == "x264enc" and existe(n) or not modo_seguro() and n != "x264enc" and funciona("enc", n):
+            log.info("Codificador H.264: %s", n)
+            return n
     raise RuntimeError("No hay codificador H.264 disponible")
 
 
@@ -149,11 +169,13 @@ def desc_codificador(nombre, kbps, fps):
 
 
 def preparar_decodificadores():
-    """Sube la prioridad de los decodificadores por hardware para decodebin."""
+    """Deja a decodebin un solo camino: el hardware si aquí funciona de verdad; si no, software (avdec_h264)."""
     from .plataforma import actual
     reg = Gst.Registry.get()
-    n = len(actual.DECODIFICADORES)
-    for i, nombre in enumerate(actual.DECODIFICADORES):
-        f = reg.lookup_feature(nombre)
+    forzado = os.environ.get("PODEROSO_DECODIFICADOR")   # solo para investigar fallos en la compilación
+    elegido = forzado or next((n for n in actual.DECODIFICADORES if not modo_seguro() and funciona("dec", n)), None)
+    for n in actual.DECODIFICADORES + actual.DECODIFICADORES_NO:
+        f = reg.lookup_feature(n)
         if f:
-            f.set_rank(Gst.Rank.PRIMARY + 100 + n - i)
+            f.set_rank(Gst.Rank.PRIMARY + 100 if n == elegido else Gst.Rank.NONE)
+    log.info("Decodificador de video: %s", elegido or "avdec_h264")

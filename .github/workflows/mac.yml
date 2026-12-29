@@ -18,6 +18,15 @@ jobs:
       - run: for e in clasica colombia; do mac/empaquetar.sh "${{ steps.v.outputs.v }}" $e; done
       - run: f=0; for d in dist/*.dmg; do mac/verificar.sh "$d" || f=1; done; exit $f
         timeout-minutes: 12
+      - name: Investigar el cierre con vtdec (no decide nada)
+        if: always() && !startsWith(github.ref, 'refs/tags/v')
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          X="/Applications/La poderosa Colombia.app/Contents/MacOS/ElPoderosoOBS"; [ -x "$X" ] || X="/Applications/El poderoso OBS.app/Contents/MacOS/ElPoderosoOBS"
+          export OBS_DATOS="$RUNNER_TEMP/inv" OBS_VIDEOS="$RUNNER_TEMP/invv" PODEROSO_DECODIFICADOR=vtdec
+          perl -e 'alarm shift; exec @ARGV' 40 "$X" --sin-ventana --demo --camaras-demo 1,2 --baja --puerto 8820 --puerto-srt 9201 --host-srt 127.0.0.1 2>&1 | grep -v "^ *File" | cut -c1-200 | head -40 || true
+          sleep 5; /usr/bin/python3 mac/cierres.py
       - name: Publicar
         if: startsWith(github.ref, 'refs/tags/v')
         env: { GH_TOKEN: "${{ github.token }}", ETIQUETA: "${{ github.ref_name }}" }
