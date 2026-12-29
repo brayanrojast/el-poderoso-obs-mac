@@ -329,7 +329,7 @@ class Motor:
         tam = "960x540" if self.baja else "1280x720"
         self.demo = subprocess.Popen([sys.executable, "-m", "poderoso.demo", "--camaras", ",".join(map(str, camaras)),
                                       "--puerto", str(self.puerto_srt), "--tamano", tam, "--kbps", "1500" if self.baja else "2500"],
-                                     cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), stdin=subprocess.DEVNULL)
+                                     cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), stdin=subprocess.DEVNULL, env=actual.entorno_hijo())
         self.avisar("Modo demo: cámaras simuladas " + ", ".join(map(str, camaras)))
 
     def parar_demo(self):
@@ -570,7 +570,7 @@ class Motor:
 
     def a_diagnostico(self, p):
         r = subprocess.run([sys.executable, "-m", "poderoso", "--diagnostico"] + (["--baja"] if self.baja else []),
-                           capture_output=True, text=True, timeout=400, stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, timeout=400, stdin=subprocess.DEVNULL, env=actual.entorno_hijo(),
                            cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         return {"texto": r.stdout.strip() or "No se pudo completar el diagnóstico"}
 

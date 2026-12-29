@@ -378,6 +378,7 @@ const PANELES = {
     if (d) $('#q-x').onclick = () => api('destino_borrar', { id: d.id }).then(() => $('#dialogo').close(), () => {})
   },
   async microfono() {
+    window.webkit?.messageHandlers?.nativo?.postMessage('microfono')
     const c = dialogo('Micrófono o interfaz', '<p>Buscando dispositivos…</p>', true)
     const r = await api('dispositivos').catch(() => ({ dispositivos: [] }))
     c.innerHTML = `<div class="form"><label>Dispositivo<select id="q-m"><option value="">Ninguno</option><option value="predeterminado">El predeterminado del sistema</option>${r.dispositivos.map(d => `<option value="${h(d.id)}">${h(d.nombre)}</option>`).join('')}</select></label>

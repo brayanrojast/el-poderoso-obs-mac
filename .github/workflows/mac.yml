@@ -1,0 +1,26 @@
+name: App para Mac Intel
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+concurrency: { group: mac, cancel-in-progress: true }
+permissions: { contents: write }
+jobs:
+  mac:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: build/cache, key: "mac-${{ hashFiles('mac/requisitos*.txt', 'mac/podar.py', 'mac/empaquetar.sh') }}" }
+      - id: v
+        run: echo "v=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' poderoso/__init__.py)" >> "$GITHUB_OUTPUT"
+      - run: mac/empaquetar.sh "${{ steps.v.outputs.v }}"
+      - run: mac/verificar.sh dist/*.dmg
+      - name: Publicar
+        if: startsWith(github.ref, 'refs/tags/v')
+        env: { GH_TOKEN: "${{ github.token }}", ETIQUETA: "${{ github.ref_name }}" }
+        run: |
+          [ "$ETIQUETA" = "v${{ steps.v.outputs.v }}" ] || { echo "La etiqueta no coincide con la versión"; exit 1; }
+          gh release delete "$ETIQUETA" --yes 2>/dev/null || true
+          gh release create "$ETIQUETA" dist/*.dmg dist/*.sha256 --title "El poderoso OBS ${ETIQUETA#v}" --notes-file mac/LEEME.txt

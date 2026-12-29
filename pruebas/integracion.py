@@ -16,6 +16,7 @@ import urllib.request
 import numpy as np
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.environ["PATH"] = os.path.dirname(sys.executable) + os.pathsep + os.environ["PATH"]
 PUERTO, SRT, RTMP = 8811, 9101, 19350
 B = f"http://127.0.0.1:{PUERTO}"
 T = tempfile.mkdtemp(prefix="poderoso_")

@@ -21,6 +21,10 @@ def comparar(ref, otro):
     if min(np.sqrt(np.mean(a * a)), np.sqrt(np.mean(b * b))) < 10 ** (-55 / 20):
         return 0.0, 0.0, "hay demasiado silencio"
     a, b = _filtrar(a), _filtrar(b)
+    for x in (a, b):
+        e = np.sort(np.abs(np.fft.rfft(x)) ** 2)[::-1]
+        if e[:20].sum() > .7 * e.sum():
+            return 0.0, 0.0, "solo se oye un tono o zumbido continuo"
     N = 1 << int(np.ceil(np.log2(2 * n)))
     F = np.fft.rfft(b, N) * np.conj(np.fft.rfft(a, N))
     mag = np.abs(F)

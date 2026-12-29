@@ -12,6 +12,18 @@ CODIFICADORES = ["vtenc_h264_hw", "x264enc"]
 TEXTO_MICROFONO = "Micrófono o interfaz del Mac"
 
 
+def preparar_entorno():
+    """El índice de complementos va en la carpeta de datos: la app instalada no se modifica."""
+    d = os.environ.get("OBS_DATOS") or carpeta_datos()
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    os.environ["GST_REGISTRY_1_0"] = os.path.join(d, "gstreamer.bin")
+
+
+def entorno_hijo():
+    """Para procesos hijos: gstreamer-bundle vuelve a armar estas variables al arrancar."""
+    return {k: v for k, v in os.environ.items() if not k.startswith(("GST_", "GI_", "PYGI_")) and k != "PYTHONPATH"}
+
+
 def carpeta_datos():
     return os.path.expanduser("~/Library/Application Support/El poderoso OBS")
 

@@ -1,0 +1,17 @@
+name: Pruebas en Linux
+on:
+  push:
+    branches: ["**"]
+concurrency: { group: "pruebas-${{ github.ref }}", cancel-in-progress: true }
+permissions: { contents: read }
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: .dev, key: "linux-${{ hashFiles('tools/entorno_linux.sh') }}" }
+      - run: tools/entorno_linux.sh
+      - run: .dev/env/bin/python -m pytest -q pruebas
+      - run: .dev/env/bin/python -u pruebas/integracion.py

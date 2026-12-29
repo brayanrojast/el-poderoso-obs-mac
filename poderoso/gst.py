@@ -3,7 +3,10 @@ import functools
 import logging
 import threading
 
-import gi
+from .plataforma import actual as _plataforma
+
+_plataforma.preparar_entorno()
+import gi  # noqa: E402
 
 gi.require_version("Gst", "1.0")
 gi.require_version("GstApp", "1.0")

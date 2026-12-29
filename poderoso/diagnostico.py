@@ -28,6 +28,17 @@ def _cronometrar(desc, cuadros):
             p.set_state(Gst.State.NULL)
 
 
+def _tls():
+    """¿RTMPS funcionará? Solo saluda al servidor; no envía ninguna clave."""
+    from gi.repository import Gio
+    try:
+        c = Gio.SocketClient(tls=True, timeout=8)
+        c.connect_to_host("a.rtmps.youtube.com:443", 443, None).close(None)
+        return "funciona"
+    except Exception as e:
+        return f"falló ({getattr(e, 'message', e)})"
+
+
 def informe(rapido=False):
     W, H = (640, 360) if rapido else (1920, 1080)
     n = 90 if rapido else 300
@@ -67,4 +78,5 @@ def informe(rapido=False):
     faltan = [x for x in ("srtsrc", "rtmp2sink", "avenc_aac", "x264enc", "compositor", "audiomixer", "rglimiter", "mp4mux",
                           "matroskamux", "flvmux", "jpegenc", "tsdemux") if not existe(x)]
     L += ["", "Componentes: " + ("completos" if not faltan else "FALTAN " + ", ".join(faltan))]
+    L.append("Conexión segura: " + _tls())
     return "\n".join(L)

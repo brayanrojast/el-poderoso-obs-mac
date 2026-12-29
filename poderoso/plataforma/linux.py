@@ -13,6 +13,14 @@ CODIFICADORES = ["vah264enc", "vah264lpenc", "x264enc"]
 TEXTO_MICROFONO = "Micrófono o interfaz del equipo"
 
 
+def preparar_entorno():
+    pass
+
+
+def entorno_hijo():
+    return dict(os.environ)
+
+
 def carpeta_datos():
     base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
     return os.path.join(base, "el-poderoso-obs")

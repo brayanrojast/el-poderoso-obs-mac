@@ -158,7 +158,8 @@ class Manejador(BaseHTTPRequestHandler):
         if ruta == "/salud":
             vivo = time.monotonic() - m.mezcla.t_cuadro < 5
             return self._json(200 if vivo else 503, {"estado": "bien" if vivo else "sin imagen", "version": m.estado()["version"],
-                                                     "fps": m.fps_real["h"], "camaras": sum(c.con_senal for c in m.camaras)})
+                                                     "fps": m.fps_real["h"], "camaras": sum(c.con_senal for c in m.camaras),
+                                                     "interfaz": len(self.server.clientes)})
         if ruta == "/ws":
             return self._ws()
         if ruta == "/api/estado":

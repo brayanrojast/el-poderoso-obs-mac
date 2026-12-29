@@ -1,0 +1,9 @@
+# Python 3.13 x86_64. gstreamer-bundle sin gtk ni cli, que no se usan.
+gstreamer_libs==1.28.10
+gstreamer_plugins==1.28.10
+gstreamer_plugins_libs==1.28.10
+gstreamer_plugins_gpl==1.28.10
+gstreamer_plugins_gpl_restricted==1.28.10
+gstreamer_plugins_restricted==1.28.10
+gstreamer_python==1.28.10
+gstreamer_ext_runtime==1.28.10
