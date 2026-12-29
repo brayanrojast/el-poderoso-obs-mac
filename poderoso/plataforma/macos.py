@@ -3,7 +3,7 @@ import os
 import re
 import subprocess
 
-from .comun import dispositivos_gst, ejecutar, nombre_app, ordenar_ips
+from .comun import SIN_COPIA, dispositivos_gst, ejecutar, nombre_app, ordenar_ips
 
 NOMBRE = "macOS"
 # De mayor a menor preferencia. VideoToolbox elige el chip; la app no lo decide.
@@ -59,7 +59,7 @@ def fuente_audio(ident):
 
 
 def abrir_carpeta(ruta):
-    subprocess.Popen(["/usr/bin/open", ruta])
+    subprocess.Popen(["/usr/bin/open", ruta], **SIN_COPIA)
 
 
 def uso_gpu():

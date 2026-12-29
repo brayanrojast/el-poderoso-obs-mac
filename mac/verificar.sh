@@ -4,7 +4,7 @@ set -euo pipefail
 DMG="$1"
 # macOS no trae `timeout`: cada paso tiene su límite y dice cuál se colgó
 L() { local s=$1; shift; echo "[$(date +%T)] $*" | cut -c1-160 >&2; perl -e 'alarm shift; exec @ARGV or die $!' "$s" "$@" || { local r=$?; [ $r = 142 ] && echo "SE COLGÓ más de $s s: $*" >&2; return $r; }; }
-trap 'r=$?; [ $r = 0 ] || { echo "== Falló ($r). Registro y procesos:"; tail -c 9000 "$RUNNER_TEMP/motor$SRT.txt" 2>/dev/null; tail -60 "${OBS_DATOS:-/x}/registro.log" 2>/dev/null; ps ax -o pid,etime,pcpu,command | grep -i "[p]oderos" | cut -c1-200; }' EXIT
+trap 'r=$?; [ $r = 0 ] || { echo "== Falló ($r). Registro y procesos:"; head -c 7000 "$RUNNER_TEMP/motor$SRT.txt" 2>/dev/null; echo ...; tail -c 7000 "$RUNNER_TEMP/motor$SRT.txt" 2>/dev/null; for x in ~/Library/Logs/DiagnosticReports/*.ips; do [ -f "$x" ] && { echo "CIERRE INESPERADO $x"; grep -E "\"(type|signal|procName|symbol)\"" "$x" | head -40; }; done; tail -60 "${OBS_DATOS:-/x}/registro.log" 2>/dev/null; ps ax -o pid,etime,pcpu,command | grep -i "[p]oderos" | cut -c1-200; }' EXIT
 case "$DMG" in *Colombia*) NOMBRE="La poderosa Colombia"; SRT=9100 ;; *) NOMBRE="El poderoso OBS"; SRT=9001 ;; esac
 A="/Applications/$NOMBRE.app"; X="$A/Contents/MacOS/ElPoderosoOBS"
 M=$(L 120 hdiutil attach -nobrowse "$DMG" | awk -F'\t' '/Volumes/{print $NF}'); rm -rf "$A"; cp -R "$M/$NOMBRE.app" /Applications/; L 60 hdiutil detach "$M" >/dev/null
@@ -36,6 +36,7 @@ P '{"accion":"grabar","datos":{"activo":false}}'; sleep 6
 cat "$OBS_DATOS/registro.log"; ls -l "$OBS_VIDEOS"
 ls "$OBS_VIDEOS"/*.mp4 >/dev/null
 curl -sf -m 10 $B/api/imagen/h.jpg -o "$RUNNER_TEMP/h.jpg"; file "$RUNNER_TEMP/h.jpg" | grep JPEG
+[ "$(pgrep -f "python3.13 -m poderoso --" | wc -l)" -le 1 ] || { echo "Hay procesos congelados"; exit 1; }
 L 25 osascript -e "quit app \"$NOMBRE\"" || pkill -TERM -f ElPoderosoOBS
 for i in $(seq 20); do pgrep -f "python3.13 -m poderoso" >/dev/null || break; sleep 1; done; pgrep -fl 'python3.13 -m poderoso' && { echo "Quedó un proceso vivo"; exit 1; }
 codesign --verify --deep --strict "$A" && echo "La firma sigue intacta después de usarla"

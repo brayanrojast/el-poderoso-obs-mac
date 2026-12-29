@@ -22,6 +22,7 @@ from .graficas import Graficas, fondo
 from .gst import MS, SEG, Entrada, Gst, ahora, al_recibir, crear, error_de, preparar_decodificadores, video_caps
 from .mezclador import Mezclador
 from .plataforma import actual
+from .plataforma.comun import SIN_COPIA
 from .salidas import Grabacion, Transmision, rescatar_pendientes
 
 log = logging.getLogger("poderoso")
@@ -104,6 +105,7 @@ class Motor:
         self.transmisiones, self.grabaciones = {}, {}
         self.demo = None
         self.sistema = {}
+        self.ips = actual.direcciones_ip()
         self.fps_real = {"h": 0.0, "v": 0.0}
         self.salir = threading.Event()
         preparar_decodificadores()
@@ -259,7 +261,7 @@ class Motor:
     # ---- vigilancia
     def _vigilar(self):
         cpu0, t0 = self._cpu(), time.monotonic()
-        cu = {k: 0 for k in "hv"}
+        cu, t_ip = {k: 0 for k in "hv"}, 0
         while not self.salir.wait(0.1):
             try:
                 self._rescatar()
@@ -282,6 +284,8 @@ class Motor:
                     self.sistema = {"cpu": round(100 * (c - cpu0) / (t - t0) / (os.cpu_count() or 1), 1),
                                     "disco_gb": round(libre, 1), "horas": round(libre * 8e6 / max(1, kbps) / 3600, 1),
                                     "memoria_mb": self._memoria()}
+                    if t - t_ip >= 6:
+                        self.ips, t_ip = actual.direcciones_ip(), t
                     cpu0, t0 = c, t
                 if self.demo and self.demo.poll() is not None:
                     self.demo = None
@@ -301,13 +305,13 @@ class Motor:
         except OSError:
             try:
                 return int(subprocess.run(["/bin/ps", "-o", "rss=", "-p", str(os.getpid())], capture_output=True, text=True,
-                                          timeout=3).stdout) // 1024
+                                          timeout=3, **SIN_COPIA).stdout) // 1024
             except (ValueError, OSError, subprocess.SubprocessError):
                 return 0
 
     # ---- latencia y sincronía
     def ip(self):
-        ips = actual.direcciones_ip()
+        ips = self.ips   # la interfaz lo pide varias veces por segundo: se refresca aparte
         e = self.cfg.d["ip"]
         return e if e in ips else (ips[0] if ips else "127.0.0.1")
 
@@ -372,7 +376,7 @@ class Motor:
         tam = "960x540" if self.baja else "1280x720"
         self.demo = subprocess.Popen([sys.executable, "-m", "poderoso.demo", "--camaras", ",".join(map(str, camaras)),
                                       "--puerto", str(self.puerto_srt), "--tamano", tam, "--kbps", "1500" if self.baja else "2500"],
-                                     cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), stdin=subprocess.DEVNULL, env=actual.entorno_hijo())
+                                     stdin=subprocess.DEVNULL, env=actual.entorno_hijo(), **SIN_COPIA)
         self.avisar("Modo demo: cámaras simuladas " + ", ".join(map(str, camaras)))
 
     def parar_demo(self):
@@ -678,8 +682,7 @@ class Motor:
 
     def a_diagnostico(self, p):
         r = subprocess.run([sys.executable, "-m", "poderoso", "--diagnostico"] + (["--baja"] if self.baja else []),
-                           capture_output=True, text=True, timeout=400, stdin=subprocess.DEVNULL, env=actual.entorno_hijo(),
-                           cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+                           capture_output=True, text=True, timeout=400, stdin=subprocess.DEVNULL, env=actual.entorno_hijo(), **SIN_COPIA)
         return {"texto": r.stdout.strip() or "No se pudo completar el diagnóstico"}
 
     def transmitiendo(self):

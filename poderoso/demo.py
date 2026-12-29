@@ -4,6 +4,7 @@ Todas emiten el mismo sonido con un retraso conocido, y un destello con pitido c
 2 segundos, para comprobar sincronía. No son personas ni marcas: solo patrones.
 """
 import argparse
+import os
 import signal
 import threading
 import time
@@ -111,6 +112,8 @@ def main(argv=None):
     p.add_argument("--kbps", type=int, default=2500)
     p.add_argument("--latencia", type=int, default=120)
     a = p.parse_args(argv)
+    # Hereda lo que la app tenía abierto: sin cerrarlo retendría los puertos SRT de las cámaras
+    os.closerange(3, 4096)
     w, h = map(int, a.tamano.split("x"))
     salir = threading.Event()
     for s in (signal.SIGTERM, signal.SIGINT):
@@ -127,7 +130,6 @@ def main(argv=None):
     for x in hilos:
         x.start()
     # Si la app se cierra de golpe, las cámaras simuladas también
-    import os
     padre = os.getppid()
     while not salir.wait(1):
         if os.getppid() != padre:

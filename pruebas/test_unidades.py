@@ -170,3 +170,42 @@ def test_mezcla_nativa_igual_a_numpy():
         mezcla.mezcla8(x[5:55], a.astype(np.uint8), p)
         mezcla.np8(y[5:55], a.astype(np.uint8), p)
         assert (x == y).all()
+
+
+def test_los_programas_auxiliares_no_copian_el_proceso(monkeypatch):
+    """En macOS un fork con video en marcha congela la app. Aquí se comprueba que se usa posix_spawn."""
+    import ast
+    import subprocess
+
+    from poderoso import motor
+    from poderoso.plataforma import comun
+
+    def prohibido(*a):
+        raise AssertionError("fork")
+    monkeypatch.setattr(subprocess, "_fork_exec", prohibido)
+    monkeypatch.setattr(subprocess, "_USE_POSIX_SPAWN", True)
+    assert comun.ejecutar("/bin/echo", "hola") == "hola\n"
+    m = type("M", (), {"demo": None, "baja": True, "puerto_srt": 9999, "avisar": lambda *a: None, "parar_demo": motor.Motor.parar_demo})()
+    motor.Motor.iniciar_demo(m, [1])
+    motor.Motor.parar_demo(m)
+    # Y que nadie agregue otro lanzamiento sin esa protección
+    raiz = os.path.dirname(os.path.abspath(motor.__file__))
+    for base, _, archivos in os.walk(raiz):
+        for a in archivos:
+            if a.endswith(".py") and a != "linux.py":
+                with open(os.path.join(base, a), encoding="utf-8") as f:
+                    arbol = ast.parse(f.read())
+                for x in ast.walk(arbol):
+                    if isinstance(x, ast.Call) and ast.unparse(x.func) in ("subprocess.run", "subprocess.Popen"):
+                        o = ast.unparse(x)
+                        assert "**SIN_COPIA" in o and "cwd=" not in o, (a, o)
+
+
+def test_la_direccion_no_lanza_programas_en_cada_consulta(monkeypatch, tmp_path):
+    from poderoso import motor
+    veces = []
+    monkeypatch.setattr(motor.actual, "direcciones_ip", lambda: veces.append(1) or ["10.0.0.7"])
+    m = motor.Motor(Config(str(tmp_path / "d"), str(tmp_path / "v")), baja=True)
+    for _ in range(20):
+        assert m.estado()["camaras"][0]["url"] == "srt://10.0.0.7:9001"
+    assert len(veces) == 1

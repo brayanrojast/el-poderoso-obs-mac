@@ -41,7 +41,14 @@ def main():
     if os.environ.get("OBS_DEPURAR", "").isdigit():
         # Para la compilación: si algo se cuelga, dice en qué línea está cada hilo
         import faulthandler
+        faulthandler.enable()
         faulthandler.dump_traceback_later(int(os.environ["OBS_DEPURAR"]), repeat=True)
+
+    # Los programas auxiliares se abren desde aquí (ver SIN_COPIA)
+    for k in ("OBS_DATOS", "OBS_VIDEOS"):
+        if os.environ.get(k):
+            os.environ[k] = os.path.abspath(os.environ[k])
+    os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
     if a.diagnostico:
         from .diagnostico import informe

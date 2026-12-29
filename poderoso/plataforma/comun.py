@@ -9,9 +9,14 @@ def nombre_app():
     return "La poderosa Colombia" if os.environ.get("PODEROSO_EDICION") == "colombia" else "El poderoso OBS"
 
 
+# En macOS, copiar (fork) un proceso con video en marcha puede dejar la copia congelada para siempre y colgar a quien la lanzó.
+# Con close_fds=False, ruta completa y sin `cwd`, Python usa posix_spawn, que no copia nada. Todo programa se lanza así.
+SIN_COPIA = {"close_fds": False}
+
+
 def ejecutar(*cmd, espera=15):
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=espera).stdout
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=espera, **SIN_COPIA).stdout
     except Exception:
         return ""
 
