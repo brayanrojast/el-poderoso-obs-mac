@@ -14,7 +14,13 @@ async function api(accion, datos = {}, callar) {
   if (!r.ok) { if (!callar) avisar(j.error, 'alerta'); throw new Error(j.error) }
   return j.resultado
 }
-const hacer = (...a) => api(...a).catch(() => {})
+// Lo que cambia la escena va en fila: con dos teclas seguidas, el corte no puede adelantarse al previo
+const EN_FILA = ['previo', 'cortar', 'fundir', 'cortinilla']
+let fila_ = Promise.resolve()
+const hacer = (...a) => {
+  const f = () => api(...a).catch(() => {})
+  return EN_FILA.includes(a[0]) ? (fila_ = fila_.then(f)) : f()
+}
 
 function avisar(texto, nivel = 'info') {
   const d = document.createElement('div')
@@ -83,6 +89,7 @@ function pintarPrevio() {
 }
 
 /* ---------- armado inicial ---------- */
+const CLASICAS = ['completa', 'recuadro', 'dos', 'cuatro', 'pausa']   // las demás son de la edición Colombia
 const ESC = {
   completa: ['Completa', '<rect x="1" y="1" width="30" height="16" rx="1"/>'],
   recuadro: ['Recuadro', '<path d="M1 1h16v8h14v8H1z"/><rect x="19" y="1" width="12" height="6"/>'],
@@ -93,7 +100,7 @@ const ESC = {
 function armar() {
   $('#camaras').innerHTML = E.camaras.map(c => `<button class="cam" id="cam${c.n}" data-cam="${c.n}"><canvas width="480" height="243"></canvas>
     <div class="vacia" hidden></div><div class="pie"><b>${c.n}</b><span class="nom"></span><span class="dat"></span></div></button>`).join('')
-  $('#escenas').innerHTML = Object.entries(ESC).map(([k, [n, s]]) => `<button class="tecla esc" data-esc="${k}"><svg viewBox="0 0 32 18">${s}</svg>${n}</button>`).join('')
+  $('#escenas').innerHTML = Object.entries(ESC).filter(([k]) => CLASICAS.includes(k)).map(([k, [n, s]]) => `<button class="tecla esc" data-esc="${k}"><svg viewBox="0 0 32 18">${s}</svg>${n}</button>`).join('')
   $('#teclas').innerHTML = [1, 2, 3, 4].map(n => `<button class="tecla" data-cam="${n}">${n}</button>`).join('')
   const canal = (id, nom, cam) => `<div class="canal" data-canal="${id}"><div class="nom"><span>${nom}</span>
     <button class="mini mudo" title="Silenciar">Silencio</button></div>

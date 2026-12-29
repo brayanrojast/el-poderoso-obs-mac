@@ -75,6 +75,7 @@ class Ajustador:
         self.inicio = None
         self.max = None
         self.t_ventana = 0
+        self.maximos = collections.deque(maxlen=10)   # el mayor atraso de cada uno de los últimos segundos
         self.atraso = 0
         self.saltos = 0
         self.candado = threading.Lock()
@@ -88,18 +89,27 @@ class Ajustador:
                 self.max, self.t_ventana = atraso, t
                 return self.desfase
             self.max = max(self.max, atraso)
-            calibrando = t - self.inicio < 4 * SEG
             if atraso > self.desfase + self.margen // 2:
                 # Llegó tarde de verdad: abrir el colchón ya
                 self.desfase = atraso + self.margen
                 self.saltos += 1
-            elif t - self.t_ventana > (SEG if calibrando else 10 * SEG):
-                self.atraso = self.max
-                ideal = self.max + self.margen
-                if self.desfase - ideal > (15 if calibrando else 80) * MS or ideal - self.desfase > self.margen // 2:
-                    self.desfase = ideal
+            if t - self.t_ventana >= SEG:
+                self.maximos.append(self.max)
                 self.max, self.t_ventana = atraso, t
+                self._cerrar(t - self.inicio < 5 * SEG)
             return self.desfase
+
+    def _cerrar(self, calibrando):
+        """Un tirón pasajero no puede dejar la imagen atrasada: con 4 s limpios se vuelve a la latencia normal."""
+        u = list(self.maximos)
+        self.atraso = u[-1]
+        for n, sobra in ((1, 15),) if calibrando else ((4, 120), (10, 50)):
+            ideal = max(u[-n:]) + self.margen
+            if len(u) >= n and self.desfase - ideal > sobra * MS:
+                self.desfase = ideal
+                return
+        if u[-1] + self.margen - self.desfase > self.margen // 2:
+            self.desfase = u[-1] + self.margen
 
 
 class Camara(threading.Thread):

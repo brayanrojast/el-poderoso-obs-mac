@@ -1,5 +1,6 @@
 """Servidor local de la interfaz: solo 127.0.0.1, sin dependencias. HTTP + WebSocket."""
 import base64
+import functools
 import hashlib
 import io
 import json
@@ -58,6 +59,15 @@ class Cliente:
         self.vivo = False
 
 
+@functools.lru_cache(16)
+def _qr(texto):
+    """Es Python puro y le quita tiempo al video: se hace una vez y con la máscara fija (probar las ocho cuesta el doble)."""
+    import segno
+    b = io.BytesIO()
+    segno.make(texto, error="l", micro=False, mask=2).save(b, kind="svg", scale=4, border=3, dark="#111", light="#fff")
+    return b.getvalue()
+
+
 def _marco(tipo, datos):
     n = len(datos)
     cab = bytes([0x80 | tipo]) + (bytes([n]) if n < 126 else bytes([126]) + struct.pack(">H", n) if n < 65536
@@ -68,6 +78,7 @@ def _marco(tipo, datos):
 class Servidor(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
+    request_queue_size = 64   # con 5, un navegador que pide varias cosas a la vez espera 1 s o más por cada una
 
     def __init__(self, motor, puerto):
         super().__init__(("127.0.0.1", puerto), Manejador)
@@ -182,10 +193,7 @@ class Manejador(BaseHTTPRequestHandler):
             j = m.monitores[ruta[12]].ultima
             return self._responder(200, "image/jpeg", j) if j else self._json(404, {"error": "Aún no hay imagen"})
         if ruta.startswith("/qr/") and ruta[4:] in ("1.svg", "2.svg", "3.svg", "4.svg"):
-            import segno
-            b = io.BytesIO()
-            segno.make(m.larix(int(ruta[4])), error="l", micro=False).save(b, kind="svg", scale=4, border=3, dark="#111", light="#fff")
-            return self._responder(200, "image/svg+xml", b.getvalue())
+            return self._responder(200, "image/svg+xml", _qr(m.larix(int(ruta[4]))))
         if ruta.startswith("/co/marco/") and m.edicion == "colombia":
             d = m.graficas["h"].marcos.get(ruta[10:-4])
             if not d:

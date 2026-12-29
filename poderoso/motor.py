@@ -717,7 +717,7 @@ class Motor:
         return "larix://set/v1?" + "&".join(f"{k}={q(v, safe='')}" for k, v in partes)
 
     def estado(self):
-        d = self.cfg.d
+        d, tx = self.cfg.d, dict(self.transmisiones)
         previo = {"h": geometria(self.previo, 1600, 900), "v": geometria(
             self.previo, 720, 1280, {i + 1: c["vertical"] for i, c in enumerate(d["camaras"])})}
         return {
@@ -730,7 +730,7 @@ class Motor:
             "colchon": self.margen_ms, "edicion": self.edicion,
             "co": {**d["co"], "clave_yt": bool(self.cfg.claves.get("youtube_api")), "ahora": int(time.time() * 1000)} if self.chat else None,
             "destinos": [{**x, "clave": disimular(self.cfg.claves.get(x["id"], "")),
-                          "tx": self.transmisiones[x["id"]].info() if x["id"] in self.transmisiones else None} for x in d["destinos"]],
+                          "tx": tx[x["id"]].info() if x["id"] in tx else None} for x in list(d["destinos"])],
             "grabacion": {"activa": self.grabando(), "archivos": [g.info() for g in self.grabaciones.values()]},
             "sistema": {**self.sistema, "fps": self.fps_real, "codificador": self.codificadores["h"].nombre or self.codificadores["v"].nombre},
             "demo": bool(self.demo), "avisos": self.avisos[-8:], "claude": disimular(self.cfg.claves.get("claude", "")),

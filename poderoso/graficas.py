@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from .gst import SEG, Gst
-from .mezcla import mezcla16
+from .mezcla import mezcla16, preparar
 
 log = logging.getLogger("poderoso")
 FUENTES = os.path.join(os.path.dirname(__file__), "web", "fuentes")
@@ -61,8 +61,8 @@ class Capa:
         a2 = a.reshape(h // 2, 2, w // 2, 2).mean(axis=(1, 3))[..., None]
         # La opacidad de UV va repetida por canal: así los dos planos se mezclan igual
         r = lambda v: np.ascontiguousarray(v.round().astype(np.uint16))
-        self.y = r(255 - a * 255), r(y * a * 255)
-        self.uv = r(255 - np.repeat(a2, 2, 2).reshape(h // 2, w) * 255), r((uv * a2).reshape(h // 2, w) * 255)
+        self.y = preparar(r(255 - a * 255), r(y * a * 255))
+        self.uv = preparar(r(255 - np.repeat(a2, 2, 2).reshape(h // 2, w) * 255), r((uv * a2).reshape(h // 2, w) * 255))
 
     def pintar(self, Y, UV, x, y, k=1.0, ancho=None):
         """Mezcla en (x, y); k = opacidad general; ancho = parte visible desde la izquierda."""
@@ -73,10 +73,8 @@ class Capa:
         if x1 <= x0 or y1 <= y0 or k <= 0.003:
             return
         q = 256 if k >= .997 else int(k * 256)
-        s = np.s_[y0 - y:y1 - y, x0 - x:x1 - x]
-        s2 = np.s_[(y0 - y) // 2:(y1 - y) // 2, x0 - x:x1 - x]
-        mezcla16(Y[y0:y1, x0:x1], self.y[0][s], self.y[1][s], q)
-        mezcla16(UV.reshape(H // 2, W)[y0 // 2:y1 // 2, x0:x1], self.uv[0][s2], self.uv[1][s2], q)
+        mezcla16(Y[y0:y1, x0:x1], *self.y, y0 - y, x0 - x, q)
+        mezcla16(UV.reshape(H // 2, W)[y0 // 2:y1 // 2, x0:x1], *self.uv, (y0 - y) // 2, x0 - x, q)
 
 
 def suave(a):
@@ -104,6 +102,12 @@ class Graficas:
         self.t = None
         self.candado = threading.Lock()
         self._firmas = {}
+        # Memoria reutilizada: pedir 3 MB nuevos en cada cuadro obliga al sistema a limpiarlos cada vez
+        self.reserva = Gst.BufferPool.new()
+        c = self.reserva.get_config()
+        Gst.BufferPool.config_set_params(c, None, W * H * 3 // 2, 0, 0)
+        self.reserva.set_config(c)
+        self.reserva.set_active(True)
 
     # ---- dibujo (en el hilo que cambia los datos, no en el de video)
     def actualizar(self):
@@ -227,7 +231,9 @@ class Graficas:
             return buffer
         W, H = self.W, self.H
         total = W * H * 3 // 2
-        nuevo = Gst.Buffer.new_allocate(None, total, None)
+        r, nuevo = self.reserva.acquire_buffer(None)
+        if r != Gst.FlowReturn.OK:
+            return buffer
         nuevo.pts, nuevo.duration = buffer.pts, buffer.duration
         ok1, a = buffer.map(Gst.MapFlags.READ)
         ok2, b = nuevo.map(Gst.MapFlags.WRITE)

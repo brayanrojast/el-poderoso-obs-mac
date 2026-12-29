@@ -1,5 +1,6 @@
 """Salidas: cada transmisión y cada grabación es un pipeline independiente."""
 import glob
+import itertools
 import logging
 import os
 import shutil
@@ -11,6 +12,7 @@ from .gst import PRIMA_AAC, MS, SEG, Entrada, Gst, al_recibir, crear, error_de
 
 log = logging.getLogger("poderoso")
 MINIMO_DISCO = 1.0  # GB
+_turno = itertools.count(1)
 
 
 class Salida(threading.Thread):
@@ -18,7 +20,8 @@ class Salida(threading.Thread):
 
     def __init__(self, motor, ident, formato):
         super().__init__(daemon=True, name=ident)
-        self.motor, self.ident_salida, self.formato = motor, ident, formato
+        # Nombre único: al detener y volver a transmitir enseguida, la vieja no puede dar de baja a la nueva
+        self.motor, self.ident_salida, self.formato = motor, f"{ident}_{next(_turno)}", formato
         self.salir = threading.Event()
         self.entradas = None
         self.t0 = None

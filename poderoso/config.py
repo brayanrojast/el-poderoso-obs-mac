@@ -116,6 +116,10 @@ class Config:
             return copy.deepcopy(base)
         except (OSError, ValueError):
             log.warning("No se pudo leer %s; uso los valores iniciales", nombre)
+            try:   # que el próximo guardado no borre lo que se pueda rescatar a mano
+                os.replace(self.ruta(nombre), self.ruta(nombre + ".danado"))
+            except OSError:
+                pass
             return copy.deepcopy(base)
 
     def guardar(self):

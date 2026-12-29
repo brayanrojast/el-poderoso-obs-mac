@@ -151,17 +151,24 @@ def test_web_rechaza_a_otros(tmp_path):
 
 
 @pytest.mark.skipif(not mezcla.NATIVA, reason="falta compilar mezcla.c")
-def test_mezcla_nativa_igual_a_numpy():
+def test_mezcla_nativa_igual_a_numpy(monkeypatch):
     r = np.random.default_rng(3)
     a = r.integers(0, 256, (50, 134)).astype(np.uint16)
     a[:20, :70], a[20:40, 60:] = 0, 255
     c = r.integers(16, 236, a.shape).astype(np.uint16)
     fondo = r.integers(0, 256, (60, 200), np.uint8)
-    for q in (256, 255, 130, 3):
-        x, y = fondo.copy(), fondo.copy()
-        mezcla.mezcla16(x[5:55, 7:141], 255 - a, a * c, q)
-        mezcla.np16(y[5:55, 7:141], 255 - a, a * c, q)
-        assert (x == y).all()
+    ia, p16 = 255 - a, a * c
+    capa = mezcla.preparar(ia, p16)
+    m = capa[3]
+    assert set(m.ravel()) == {0, 1, 2}
+    for avx2 in {0, mezcla.AVX2}:
+        monkeypatch.setattr(mezcla, "AVX2", avx2)
+        for q in (256, 255, 130, 3):
+            for cy, cx, h, w in ((0, 0, 50, 134), (7, 33, 40, 90), (3, 2, 21, 5), (18, 62, 30, 72)):   # también capas a medio salir
+                x, y = fondo.copy(), fondo.copy()
+                mezcla.mezcla16(x[5:5 + h, 7:7 + w], *capa, cy, cx, q)
+                mezcla.np16(y[5:5 + h, 7:7 + w], ia[cy:cy + h, cx:cx + w], p16[cy:cy + h, cx:cx + w], q)
+                assert (x == y).all()
     for can in (1, 2):
         p = (c * a // 255).astype(np.uint8)
         p = p if can == 1 else np.stack([p, p], -1)
@@ -236,3 +243,101 @@ def test_modo_seguro(monkeypatch, tmp_path):
     gst._codificador.cache_clear()
     m = Motor(Config(str(tmp_path / "d"), str(tmp_path / "v")), baja=True)
     assert gst.codificador_disponible() == "x264enc" and "Modo seguro" in m.avisos[0]["texto"]
+
+
+def test_el_colchon_se_cierra_pronto_tras_un_tiron(monkeypatch):
+    from poderoso import camara
+    reloj = [10**12]
+    monkeypatch.setattr(camara, "ahora", lambda: reloj[0])
+    a = camara.Ajustador(80)
+
+    def pasar(seg, atraso):
+        for _ in range(int(seg * 30)):
+            reloj[0] += 33 * MS
+            a.medir(reloj[0] - (300 + atraso) * MS)
+        return a.desfase // MS
+    normal = pasar(20, 0)
+    assert normal == 380
+    assert pasar(.1, 500) >= 850          # se abre enseguida para no perder imagen
+    assert pasar(6, 0) == normal          # y en 6 s vuelve a la latencia de siempre
+    assert pasar(30, 10) <= normal + 10   # sin bailar por variaciones normales
+    # Un enlace que siempre llega irregular conserva su colchón
+    for _ in range(20):
+        pasar(1, 0)
+        alto = pasar(.1, 200)
+    assert alto >= 560
+
+
+def _motor_falso(avisos):
+    import types
+    cfg = types.SimpleNamespace(d={"kbps": {"h": 1500, "v": 1000, "audio": 128}}, claves={})
+    return types.SimpleNamespace(cfg=cfg, fps=30, avisar=lambda t, n="info": avisos.append(t))
+
+
+def test_reiniciar_una_transmision_no_deja_muda_a_la_nueva():
+    from poderoso.codificador import Codificador
+    from poderoso.salidas import Transmision
+    m = _motor_falso([])
+    m.codificadores = {k: Codificador(m, k) for k in ("h", "audio")}
+    d = {"id": "x", "nombre": "x", "formato": "h", "url": "rtmp://127.0.0.1/x"}
+    vieja, nueva = Transmision(m, d), Transmision(m, d)
+    vieja._abrir("flvmux name=mux ! fakesink")
+    nueva._abrir("flvmux name=mux ! fakesink")   # se vuelve a transmitir antes de que la vieja termine de cerrar
+    vieja._soltar()
+    assert [list(m.codificadores[k].oyentes.values()) for k in ("h", "audio")] == [[nueva._recibir]] * 2
+
+
+def test_varias_salidas_a_la_vez_quedan_todas_suscritas():
+    import threading
+
+    from poderoso.codificador import Codificador
+    c = Codificador(_motor_falso([]), "audio")
+    antes = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)
+    try:
+        def trabajar(n):
+            for i in range(300):
+                c.suscribir(f"{n}", print)
+                if i < 299:
+                    c.quitar(f"{n}")
+        hilos = [threading.Thread(target=trabajar, args=(n,)) for n in range(6)]
+        [h.start() for h in hilos]
+        [h.join() for h in hilos]
+    finally:
+        sys.setswitchinterval(antes)
+    assert len(c.oyentes) == 6
+
+
+@pytest.mark.parametrize("roto", ["identity name=enc error-after=2", "valve name=enc drop=true"])
+def test_si_el_codificador_falla_en_marcha_sigue_el_de_respaldo(monkeypatch, roto):
+    """El primero da error; el segundo recibe imagen y se queda callado."""
+    import time
+
+    from poderoso import codificador as co
+    from poderoso.gst import Gst, ahora, video_caps
+    avisos, salen = [], []
+    real = co.desc_codificador
+    monkeypatch.setattr(co, "codificador_disponible", lambda: "vtenc_falso")
+    monkeypatch.setattr(co, "desc_codificador", lambda n, k, f: roto if n == "vtenc_falso" else real(n, k, f))
+    monkeypatch.setattr(co.Codificador, "MUDO", .7)
+    c = co.Codificador(_motor_falso(avisos), "h")
+    c.suscribir("prueba", lambda *a: salen.append(a[3]))
+    c.start()
+    muestra = Gst.Sample.new(None, Gst.Caps.from_string(video_caps(320, 180, 30)), None, None)
+    fin = time.monotonic() + 15
+    while time.monotonic() < fin and len(salen) < 10:
+        b = Gst.Buffer.new_wrapped(bytes(320 * 180 * 3 // 2))
+        b.pts = ahora()
+        c.entrar(muestra, b, b.pts)
+        time.sleep(1 / 30)
+    c.cerrar()
+    c.join(5)
+    assert c.nombre == "x264enc" and len(salen) >= 10
+    assert len(avisos) == 1 and "respaldo" in avisos[0]
+    assert salen == sorted(salen)
+
+
+def test_una_configuracion_danada_se_conserva_aparte(tmp_path):
+    (tmp_path / "config.json").write_text('{"destinos": [')
+    c = Config(str(tmp_path), str(tmp_path))
+    assert c.d["destinos"] == [] and (tmp_path / "config.json.danado").read_text() == '{"destinos": ['
