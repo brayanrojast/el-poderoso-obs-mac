@@ -1,6 +1,7 @@
 """Base común de GStreamer: reloj y base_time compartidos por todos los pipelines."""
 import functools
 import logging
+import threading
 
 import gi
 
@@ -98,8 +99,16 @@ class Entrada:
         return self.src.emit("push-buffer", buffer)
 
 
-@functools.lru_cache(maxsize=None)
+_candado = threading.Lock()
+
+
 def codificador_disponible():
+    with _candado:
+        return _codificador()
+
+
+@functools.lru_cache(maxsize=None)
+def _codificador():
     """Primer codificador H.264 que de verdad funciona en este equipo."""
     from .plataforma import actual
     for n in actual.CODIFICADORES:

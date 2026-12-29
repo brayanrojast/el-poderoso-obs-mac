@@ -3,6 +3,7 @@ import glob
 import logging
 import os
 import shutil
+import struct
 import threading
 import time
 
@@ -17,10 +18,11 @@ class Salida(threading.Thread):
 
     def __init__(self, motor, ident, formato):
         super().__init__(daemon=True, name=ident)
-        self.motor, self.ident, self.formato = motor, ident, formato
+        self.motor, self.ident_salida, self.formato = motor, ident, formato
         self.salir = threading.Event()
         self.entradas = None
         self.t0 = None
+        self.ultimo = 0
         self.estado = "conectando"
         self.detalle = ""
         self.inicio = None
@@ -38,6 +40,7 @@ class Salida(threading.Thread):
         if t < self.t0:
             return
         self.bytes += buffer.get_size()
+        self.ultimo = t
         e["a" if tipo == "audio" else "v"].empujar(muestra, buffer, t, -self.t0)
 
     def _abrir(self, desc):
@@ -46,13 +49,13 @@ class Salida(threading.Thread):
                   f"appsrc name=a {ent} max-time={20 * SEG} ! aacparse ! mux. {desc}")
         self.t0 = None
         self.entradas = {"v": Entrada(p.get_by_name("v")), "a": Entrada(p.get_by_name("a"))}
-        self.motor.codificadores[self.formato].suscribir(self.ident, self._recibir)
-        self.motor.codificadores["audio"].suscribir(self.ident, self._recibir)
+        self.motor.codificadores[self.formato].suscribir(self.ident_salida, self._recibir)
+        self.motor.codificadores["audio"].suscribir(self.ident_salida, self._recibir)
         return p
 
     def _soltar(self):
-        self.motor.codificadores[self.formato].quitar(self.ident)
-        self.motor.codificadores["audio"].quitar(self.ident)
+        self.motor.codificadores[self.formato].quitar(self.ident_salida)
+        self.motor.codificadores["audio"].quitar(self.ident_salida)
 
     def info(self):
         return {"estado": self.estado, "detalle": self.detalle, "kbps": self.kbps, "formato": self.formato,
@@ -178,7 +181,7 @@ class Grabacion(Salida):
             p.set_state(Gst.State.NULL)
         self.inicio = None
         try:
-            self.archivo = a_mp4(self.mkv)
+            self.archivo = a_mp4(self.mkv, (self.ultimo - (self.t0 or 0)) / SEG)
             self.estado = "lista"
             log.info("Grabación lista: %s", os.path.basename(self.archivo))
         except Exception as e:
@@ -194,19 +197,29 @@ class Grabacion(Salida):
 
 
 def duracion(ruta):
-    """Duración en segundos leída del archivo."""
-    p = crear("filesrc name=f ! parsebin ! fakesink sync=false async=false")
-    p.get_by_name("f").set_property("location", ruta)
-    try:
-        p.set_state(Gst.State.PAUSED)
-        p.get_state(10 * SEG)
-        ok, d = p.query_duration(Gst.Format.TIME)
-        return d / SEG if ok else 0.0
-    finally:
-        p.set_state(Gst.State.NULL)
+    """Duración en segundos según la cabecera (moov/mvhd) de un MP4; 0 si no es válido."""
+    with open(ruta, "rb") as f:
+        fin = os.path.getsize(ruta)
+        while f.tell() + 8 <= fin:
+            ini = f.tell()
+            n, tipo = struct.unpack(">I4s", f.read(8))
+            if n == 1:
+                n = struct.unpack(">Q", f.read(8))[0]
+            if tipo == b"moov":
+                m = f.read(120)
+                i = m.find(b"mvhd")
+                if i < 0:
+                    return 0.0
+                v = m[i + 4:]
+                esc, dur = struct.unpack(">IQ", v[20:32]) if v[0] == 1 else struct.unpack(">II", v[12:20])
+                return dur / esc if esc else 0.0
+            if n < 8:
+                return 0.0
+            f.seek(ini + n)
+    return 0.0
 
 
-def a_mp4(mkv):
+def a_mp4(mkv, esperado=0):
     """Cambia el contenedor sin recodificar. Solo borra el MKV si el MP4 quedó completo."""
     if not os.path.exists(mkv) or os.path.getsize(mkv) < 1000:
         if os.path.exists(mkv):
@@ -235,7 +248,9 @@ def a_mp4(mkv):
     p.set_state(Gst.State.NULL)
     if os.path.exists(tmp + ".indice"):
         os.unlink(tmp + ".indice")
-    if os.path.getsize(tmp) < os.path.getsize(mkv) * 0.8 or duracion(tmp) <= 0:
+    d = duracion(tmp)
+    if os.path.getsize(tmp) < os.path.getsize(mkv) * 0.8 or d <= 0 or d < esperado * 0.98 - 1:
+        os.unlink(tmp)
         raise RuntimeError("el MP4 quedó incompleto")
     os.replace(tmp, mp4)
     os.unlink(mkv)
