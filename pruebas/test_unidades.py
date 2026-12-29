@@ -493,3 +493,29 @@ def test_resumen_de_latencia(neg, rtt, nivel, dice):
     m = type("M", (), {"cfg": type("G", (), {"d": {"latencia_srt": 200, "camaras": [{"retraso": 0}]}})()})()
     r = latencia.resumen(m, c)
     assert r["nivel"] == nivel and dice in r["que"] and r["total"] == neg + 140
+
+
+def test_vtdec_siempre_entrega_memoria_normal():
+    """Si queda libre, vtdec elige Vulkan y Metal cierra la app de golpe."""
+    from poderoso import camara, gst
+    assert gst.desc_decodificador("vtdec_hw") == "h264parse ! vtdec_hw ! video/x-raw,format=NV12"
+    assert gst.desc_decodificador("vtdec_hw", "h265").startswith("h265parse ! vtdec_hw ! video/x-raw,")
+    assert "avdec_h265" in gst.desc_decodificador("avdec_h264", "h265")
+    raiz = os.path.dirname(os.path.abspath(camara.__file__))
+    for a in ("camara.py", "reproductor.py", "sondeo.py", "diagnostico.py"):
+        with open(os.path.join(raiz, a), encoding="utf-8") as f:
+            assert "desc_decodificador(" in f.read(), a
+
+
+def test_dos_fallas_del_decodificador_pasan_al_de_respaldo():
+    from poderoso.camara import Camara
+    from poderoso.gst import Gst
+    avisos = []
+    m = type("M", (), {"puerto_srt": 9001, "margen_ms": 80, "avisar": lambda s, *a: avisos.append(a)})()
+    c = Camara(1, m)
+    e = Gst.ElementFactory.make("identity", None)
+    e.get_factory = lambda: type("F", (), {"get_name": lambda s: "vtdec_hw"})()
+    c._fallo(e)
+    assert not c.respaldo
+    c._fallo(e)
+    assert c.respaldo and len(avisos) == 1

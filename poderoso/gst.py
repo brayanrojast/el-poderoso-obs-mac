@@ -185,6 +185,17 @@ def desc_codificador(nombre, kbps, fps):
             f"key-int-max={gop} bframes=0 threads=0 vbv-buf-capacity=1000")
 
 
+decodificador = "avdec_h264"   # el elegido por preparar_decodificadores
+
+
+def desc_decodificador(nombre, codec="h264"):
+    """Analizador y decodificador de una pista. A vtdec hay que pedirle memoria normal en la misma unión: si queda libre
+    entrega imágenes de Vulkan, y abrir Vulkan aborta la app en algunos Mac ("Command Queue Creation Validation")."""
+    if nombre.startswith("vtdec"):
+        return f"{codec}parse ! {nombre} ! video/x-raw,format=NV12"
+    return f"{codec}parse ! avdec_{codec} max-threads=2 thread-type=slice"   # los hilos por cuadro suman retraso
+
+
 def preparar_decodificadores():
     """Deja a decodebin un solo camino: el hardware si aquí funciona de verdad; si no, software (avdec_h264)."""
     from .plataforma import actual
@@ -195,4 +206,6 @@ def preparar_decodificadores():
         f = reg.lookup_feature(n)
         if f:
             f.set_rank(Gst.Rank.PRIMARY + 100 if n == elegido else Gst.Rank.NONE)
-    log.info("Decodificador de video: %s", elegido or "avdec_h264")
+    global decodificador
+    decodificador = elegido or "avdec_h264"
+    log.info("Decodificador de video: %s", decodificador)

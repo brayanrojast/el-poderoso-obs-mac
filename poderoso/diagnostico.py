@@ -5,7 +5,7 @@ import tempfile
 import time
 
 from . import VERSION, mezcla
-from .gst import SEG, Gst, codificador_disponible, crear, desc_codificador, error_de, existe, funciona, video_caps
+from .gst import SEG, Gst, codificador_disponible, crear, desc_codificador, desc_decodificador, error_de, existe, funciona, video_caps
 from .plataforma import actual
 from .plataforma.comun import nombre_app
 
@@ -63,7 +63,7 @@ def informe(rapido=False):
             if nombre != "avdec_h264" and not funciona("dec", nombre):
                 L.append(f"Decodificar  {nombre}: no funciona en este equipo; se usa avdec_h264")
                 continue
-            v, e = _cronometrar(f"filesrc location={muestra} ! h264parse ! {nombre} ! videoconvert ! "
+            v, e = _cronometrar(f"filesrc location={muestra} ! " + (desc_decodificador(nombre) if nombre.startswith("vt") else f"h264parse ! {nombre}") + " ! videoconvert ! "
                                 "video/x-raw,format=NV12 ! fakesink sync=false async=false", n)
             L.append(f"Decodificar  {nombre}: " + (f"{v:.0f} cuadros/s ({v / 30:.1f} cámaras a 30)" if v else "falló: " + e))
         for nombre in dict.fromkeys(actual.CODIFICADORES + ["x264enc"]):

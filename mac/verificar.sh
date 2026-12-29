@@ -55,4 +55,5 @@ L 25 osascript -e "quit app \"$NOMBRE\"" || pkill -TERM -f ElPoderosoOBS
 for i in $(seq 20); do pgrep -f "python3.13 -m poderoso" >/dev/null || break; sleep 1; done; pgrep -fl 'python3.13 -m poderoso' && { echo "Quedó un proceso vivo"; exit 1; }
 codesign --verify --deep --strict "$A" && echo "La firma sigue intacta después de usarla"
 if grep -q Traceback "$OBS_DATOS/registro.log"; then exit 1; fi
+if grep -qi "vulkan\|failed assertion" "$RUNNER_TEMP/motor$SRT.txt"; then echo "El decodificador usó Vulkan"; exit 1; fi
 echo "== Todo bien: $NOMBRE"

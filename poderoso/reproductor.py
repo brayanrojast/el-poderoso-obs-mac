@@ -4,6 +4,7 @@ import threading
 
 import numpy as np
 
+from . import gst
 from .gst import AUDIO_CAPS, BASE, MS, RELOJ, Entrada, Gst, al_recibir, crear, error_de, video_caps
 
 log = logging.getLogger("poderoso")
@@ -65,16 +66,14 @@ class Reproductor(threading.Thread):
             self.alto_v = iv.W * 9 // 16 // 4 * 4
             vert = f"videoscale add-borders=false ! video/x-raw,width={iv.W},height={self.alto_v} ! videoconvert ! {video_caps(iv.W, self.alto_v)}"
             self.muestra_v = Gst.Sample.new(None, Gst.Caps.from_string(video_caps(iv.W, iv.H, 30)), None, None)
-        desc = (f'filesrc location="{self.ruta}" ! decodebin name=d ! video/x-raw ! tee name=t '
+        desc = (f'filesrc location="{self.ruta}" ! qtdemux name=d d.video_0 ! queue ! {gst.desc_decodificador(gst.decodificador)} ! tee name=t '
                 f"t. ! {cola} ! videoscale ! video/x-raw,width={ih.W},height={ih.H} ! videoconvert ! {video_caps(ih.W, ih.H)} ! {sal} name=h "  # por separado cuesta la mitad
                 f"t. ! {cola} ! {vert} ! {sal} name=v")
         if not self.bucle:
-            desc += f" d. ! audioconvert ! audioresample ! {AUDIO_CAPS} ! queue ! appsink name=a sync=true max-buffers=20"
+            desc += f" d.audio_0 ! queue ! decodebin ! audioconvert ! audioresample ! {AUDIO_CAPS} ! queue ! appsink name=a sync=true max-buffers=20"
         p = None
         try:
             p = crear(desc)
-            # Al arrancar, un decodificador por software usaría todos los núcleos y le quitaría el turno al vivo
-            p.get_by_name("d").connect("deep-element-added", lambda _b, _s, e: e.find_property("max-threads") and e.set_property("max-threads", 2))
             al_recibir(p.get_by_name("h"), self._video("h"))
             al_recibir(p.get_by_name("v"), self._video("v"))
             if not self.bucle:

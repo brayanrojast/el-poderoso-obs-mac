@@ -50,6 +50,7 @@ Hay otro Claude trabajando en este VPS, además de servicios en producción.
 - `avenc_aac` retrasa el sonido 1024 muestras (21 ms) sin declararlo: se descuenta en `salidas.py` (`PRIMA_AAC`).
 - `mac/verificar.sh`: cada paso con límite de tiempo; una tarea de Mac cancelada a la fuerza no deja registro.
 - En macOS, un `fork` con video en marcha congela la copia y cuelga a quien la lanzó. Todo programa auxiliar se abre con `**SIN_COPIA` (posix_spawn), ruta completa y sin `cwd`; hay una prueba que lo vigila. La IP se refresca cada 6 s, nunca en `estado()`.
+- `vtdec` sin restricciones entrega imágenes de Vulkan, y abrir Vulkan (MoltenVK) aborta la app dentro de Metal ("Command Queue Creation Validation"). Por eso nunca se deja a decodebin elegirlo: H.264 y H.265 se decodifican con `gst.desc_decodificador`, que le pide memoria normal en la misma unión. `mac/verificar.sh` falla si aparece Vulkan.
 - `vtdec` cerró la app en la máquina virtual de GitHub (Metal aborta). El hardware se prueba en otro proceso (`gst.funciona`, `sondeo.py`) y, si falla, se usa software. Tras dos cierres de golpe el lanzador arranca con `PODEROSO_SEGURO=1`.
 - VideoToolbox elige el chip: no afirmar que trabaja la Radeon.
 - Claude (`claude.py`): opcional, clave del usuario, solo tres ajustes con límites.

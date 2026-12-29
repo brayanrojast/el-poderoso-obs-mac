@@ -7,13 +7,13 @@ import sys
 
 
 def probar(clase, nombre):
-    from .gst import SEG, Gst, crear, desc_codificador, error_de, video_caps
+    from .gst import SEG, Gst, crear, desc_codificador, desc_decodificador, error_de, video_caps
     base = f"videotestsrc num-buffers=30 ! {video_caps(1280, 720, 30)} ! "
     fin = " ! fakesink sync=false async=false"
     if clase == "enc":
         d = base + desc_codificador(nombre, 3000, 30) + " ! h264parse" + fin
     else:
-        d = base + desc_codificador("x264enc", 3000, 30) + f" ! h264parse ! {nombre} ! videoconvert ! video/x-raw,format=NV12" + fin
+        d = base + desc_codificador("x264enc", 3000, 30) + " ! " + (desc_decodificador(nombre) if nombre.startswith("vt") else f"h264parse ! {nombre}") + " ! videoconvert ! video/x-raw,format=NV12" + fin
     p = crear(d)
     p.set_state(Gst.State.PLAYING)
     m = p.get_bus().timed_pop_filtered(12 * SEG, Gst.MessageType.ERROR | Gst.MessageType.EOS)

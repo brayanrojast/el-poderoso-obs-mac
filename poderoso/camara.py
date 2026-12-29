@@ -7,6 +7,7 @@ import time
 
 import numpy as np
 
+from . import gst
 from .gst import AUDIO_CAPS, MS, SEG, Gst, Ritmo, ahora, al_recibir, crear, error_de, video_caps
 
 log = logging.getLogger("poderoso")
@@ -125,6 +126,8 @@ class Camara(threading.Thread):
         self.pipe = None
         self.limpiar()
         self.reconexiones = 0
+        self.fallas = 0        # seguidas del decodificador del equipo
+        self.respaldo = False  # con dos, se sigue por software
 
     def limpiar(self):
         self.t_video = self.t_audio = 0.0
@@ -148,10 +151,17 @@ class Camara(threading.Thread):
                   "keep-listening=false ! queue name=q max-size-buffers=0 max-size-time=0 max-size-bytes=8000000 "
                   "! decodebin name=d")
         p.connect("deep-element-added", self._elemento)
-        p.get_by_name("d").connect("pad-added", self._pista)
+        d = p.get_by_name("d")
+        d.connect("autoplug-continue", lambda _d, _p, caps: not self._propia(caps.to_string()))
+        d.connect("pad-added", self._pista)
         p.get_by_name("src").connect("caller-removed", lambda *a: self.rehacer.set())
         self._ramas = {}
         return p
+
+    @staticmethod
+    def _propia(tipo):
+        """Pistas que se decodifican aquí y no en decodebin, que dejaría a vtdec elegir Vulkan. En Linux, VA-API sigue por decodebin."""
+        return tipo.startswith(("video/x-h264", "video/x-h265")) and gst.decodificador.startswith(("vtdec", "avdec"))
 
     def _elemento(self, _p, _b, e):
         f = e.get_factory()
@@ -170,12 +180,15 @@ class Camara(threading.Thread):
         caps = pad.get_current_caps() or pad.query_caps(None)
         tipo = caps.to_string()
         m = self.motor
-        if tipo.startswith("video/x-raw"):
+        propia = self._propia(tipo)
+        if propia or tipo.startswith("video/x-raw"):
             clase = "video"
-            # Del texto y no de get_structure(): en GStreamer 1.26 (Debian 13) ese objeto no trae get_value.
-            medidas = [re.search(rf"\b{k}=\(int\)(\d+)", tipo) for k in ("width", "height")]
-            self.formato = "×".join(x.group(1) for x in medidas) if all(medidas) else ""
-            desc = (f"queue max-size-buffers=4 max-size-bytes=0 ! videorate drop-only=true max-rate={m.fps + 1} "
+            self.formato = ""
+            antes = ""
+            if propia:
+                nombre = "avdec_h264" if self.respaldo else gst.decodificador
+                antes = f"{gst.desc_decodificador(nombre, tipo[8:12])} ! "
+            desc = (f"{antes}queue name=crudo max-size-buffers=4 max-size-bytes=0 ! videorate drop-only=true max-rate={m.fps + 1} "
                     f"! videoconvertscale n-threads=2 add-borders=true ! {video_caps(m.W, m.H)} ! tee name=t "
                     "t. ! queue max-size-buffers=3 max-size-bytes=0 ! appsink name=v sync=false async=false max-buffers=4 "
                     "t. ! queue max-size-buffers=1 leaky=downstream ! valve name=llave "
@@ -270,8 +283,11 @@ class Camara(threading.Thread):
             if m is not None:
                 if m.type == Gst.MessageType.ERROR:
                     log.info("Cámara %d: %s", self.n, error_de(m))
+                    self._fallo(m.src)
                 return
             t = time.monotonic()
+            if self.cuadros and not self.formato:
+                self._medidas(p.get_by_name("crudo"))
             if self.cuadros and not avisado:
                 avisado = True
                 log.info("Cámara %d: conectada (%s, %s)", self.n, self.formato, self.decodificador)
@@ -286,6 +302,21 @@ class Camara(threading.Thread):
                 b = self.srt.get("bytes", 0)
                 self.kbps = max(0, int((b - bytes_) * 8 / 1000 / (t - antes)))
                 antes, cuadros, bytes_ = t, self.cuadros, b
+
+    def _medidas(self, e):
+        caps = e and e.get_static_pad("sink").get_current_caps()
+        # Del texto y no de get_structure(): en GStreamer 1.26 (Debian 13) ese objeto no trae get_value.
+        m = [re.search(rf"\b{k}=\(int\)(\d+)", caps.to_string()) for k in ("width", "height")] if caps else [None]
+        self.formato = "×".join(x.group(1) for x in m) if all(m) else ""
+
+    def _fallo(self, quien):
+        """Si falla dos veces el decodificador del equipo, mejor más procesador que quedarse sin cámara."""
+        f = quien.get_factory() if isinstance(quien, Gst.Element) else None
+        if f and f.get_name().startswith("vtdec"):
+            self.fallas = self.fallas + 1 if self.cuadros < 900 else 1
+            if self.fallas >= 2 and not self.respaldo:
+                self.respaldo = True
+                self.motor.avisar(f"Cámara {self.n}: el decodificador del equipo falló. Sigo con el de respaldo, que usa más procesador", "alerta")
 
     @staticmethod
     def _estadisticas(src):
