@@ -249,7 +249,10 @@ class Mezclador(threading.Thread):
                     self.fondos[c, j] = self.motor.fondo_de(e, c)
 
     def _empujar_fondo(self, f, j, datos):
-        im, src = self.imagenes[f], self.pipe.get_by_name(f"fondo_{f}{j}")
+        im, p = self.imagenes[f], self.pipe
+        if p is None:   # se apagó en este instante; al volver se empujan todos los fondos
+            return
+        src = p.get_by_name(f"fondo_{f}{j}")
         if not src.get_property("caps"):
             src.set_property("caps", Gst.Caps.from_string(video_caps(im.W, im.H, 0)))
         b = Gst.Buffer.new_wrapped(datos)
@@ -266,7 +269,11 @@ class Mezclador(threading.Thread):
         im = self.imagenes[clave]
         pad = self.pipe_nuevo.get_by_name("sal_" + clave).get_static_pad("sink")
 
+        p = self.pipe_nuevo
+
         def f(muestra, buffer, t):
+            if self.pipe is not p:   # cuadro rezagado de un mezclador que ya se está apagando
+                return
             if clave == "h":
                 self.t_cuadro = time.monotonic()
             # Si el equipo no alcanza, se saltan cuadros: acumular atraso separaría la imagen del sonido

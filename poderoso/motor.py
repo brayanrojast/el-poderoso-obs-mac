@@ -108,6 +108,7 @@ class Motor:
         self.ips = actual.direcciones_ip()
         self.fps_real = {"h": 0.0, "v": 0.0}
         self.salir = threading.Event()
+        self.cerrando = False
         preparar_decodificadores()
         if modo_seguro():
             self.avisar("Modo seguro: la app se cerró de golpe y ahora trabaja sin aceleración de video. Usa más procesador", "alerta")
@@ -151,6 +152,7 @@ class Motor:
             self.avisar(str(e), "alerta")
 
     def cerrar(self):
+        self.cerrando = True   # las cámaras se van a ir porque se apaga, no porque se cayeron
         self.parar_demo()
         for t in self.transmisiones.values():
             t.cerrar()
@@ -251,7 +253,7 @@ class Motor:
             caidas = [c for c in prog["cams"] if c in self.vistas and c not in vivas]
             # Una cámara que apenas se conecta puede titubear: solo cuenta si ya llevaba 3 segundos estable
             self.vistas |= {n for n in prog["cams"] if t - self.firmes.get(n, t) > 3}
-            if not caidas or not self.cfg.d["rescate"]:
+            if not caidas or not self.cfg.d["rescate"] or self.cerrando:
                 return
             quedan = [c for c in prog["cams"] if c in vivas] or vivas
             if quedan:

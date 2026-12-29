@@ -341,3 +341,20 @@ def test_una_configuracion_danada_se_conserva_aparte(tmp_path):
     (tmp_path / "config.json").write_text('{"destinos": [')
     c = Config(str(tmp_path), str(tmp_path))
     assert c.d["destinos"] == [] and (tmp_path / "config.json.danado").read_text() == '{"destinos": ['
+
+
+def test_un_cuadro_rezagado_no_pierde_la_escena_pedida():
+    """Si el mezclador se reinicia, el último cuadro del viejo no puede consumir el cambio de escena pendiente."""
+    import types
+
+    from poderoso import mezclador
+    from poderoso.gst import crear
+    m = types.SimpleNamespace(W=320, H=180, VW=90, VH=160, fps=30, edicion="clasica", cuadro=lambda *a: None)
+    z = mezclador.Mezclador(m)
+    z.pipe_nuevo = crear("fakesrc num-buffers=0 ! fakesink name=sal_h")
+    recibir = z._cuadro("h")
+    z.imagenes["h"].pedir({"tipo": "completa", "cams": [1]}, 0)
+    z.pipe = None                                   # ya se apagó
+    recibir(None, None, 0)
+    assert z.imagenes["h"].pendiente is not None
+    z._empujar_fondo("h", 0, b"")                   # tampoco falla
