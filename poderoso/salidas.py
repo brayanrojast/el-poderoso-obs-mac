@@ -7,7 +7,7 @@ import struct
 import threading
 import time
 
-from .gst import MS, SEG, Entrada, Gst, al_recibir, crear, error_de
+from .gst import PRIMA_AAC, MS, SEG, Entrada, Gst, al_recibir, crear, error_de
 
 log = logging.getLogger("poderoso")
 MINIMO_DISCO = 1.0  # GB
@@ -33,6 +33,8 @@ class Salida(threading.Thread):
         e = self.entradas
         if not e:
             return
+        if tipo == "audio":
+            t -= PRIMA_AAC
         if self.t0 is None:
             if tipo == "audio" or not clave:
                 return

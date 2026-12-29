@@ -42,6 +42,10 @@ def existe(nombre):
     return Gst.ElementFactory.find(nombre) is not None
 
 
+# avenc_aac antepone 1024 muestras de silencio y no lo descuenta de los tiempos: el sonido saldría 21 ms tarde
+PRIMA_AAC = 1024 * SEG // 48000
+
+
 def al_recibir(sink, funcion):
     """Conecta un appsink. funcion(sample, buffer, tiempo_comun)."""
     def _nuevo(s):

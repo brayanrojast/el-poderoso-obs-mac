@@ -85,7 +85,7 @@ def sincronia(f):
                         "-f", "rawvideo", "-"], capture_output=True).stdout
     pts = [float(x.strip(",")) for x in subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "frame=pts_time",
                                              "-of", "csv=p=0"] + [f], capture_output=True, text=True).stdout.split()]
-    a = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", f, "-vn", "-ac", "1", "-ar", "8000", "-f", "f32le", "-"],
+    a = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", f, "-vn", "-af", "aresample=8000:async=1:first_pts=0", "-ac", "1", "-f", "f32le", "-"],
                                      capture_output=True).stdout, np.float32)
     y = np.frombuffer(v, np.uint8).astype(float)
     n = min(len(y), len(pts))
@@ -160,7 +160,7 @@ def main():
            f"{v['width']}x{v['height']} {v['avg_frame_rate']}")
     difs, saltos = sincronia(f)
     probar("Imagen y sonido juntos", len(difs) >= 5 and abs(np.median(difs)) <= 60, f"mediana {np.median(difs) if difs else '?'} ms en {len(difs)} destellos {difs}")
-    probar("Sin huecos en el video", saltos.max() < .11, f"mayor salto {saltos.max() * 1000:.0f} ms")
+    probar("Sin huecos en el video", saltos.max() < .11, f"mayor salto {saltos.max() * 1000:.0f} ms, a los {saltos[:saltos.argmax()].sum():.1f} s")
     w = next(s for s in ffprobe(T + "/v.flv")["streams"] if s["codec_type"] == "video")
     probar("La vertical llegó vertical", w["height"] > w["width"], f"{w['width']}x{w['height']}")
     probar("Lo transmitido tras reconectar se puede ver", os.path.getsize(T + "/h2.flv") > 200000)

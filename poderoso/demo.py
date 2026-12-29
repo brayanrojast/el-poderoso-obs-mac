@@ -71,7 +71,7 @@ class CamaraDemo:
         return f.tobytes()
 
     def correr(self, salir):
-        from .gst import ahora
+        from .gst import PRIMA_AAC, ahora
         Gst, SEG = self.Gst, self.SEG
         v, a = self.pipe.get_by_name("v"), self.pipe.get_by_name("a")
         self.pipe.set_state(Gst.State.PLAYING)
@@ -93,7 +93,7 @@ class CamaraDemo:
                                     (a, np.repeat(sonido(int(round((escena % 3600) * TASA)), muestras)[:, None], 2, 1).tobytes(),
                                      SEG // self.fps)):
                 b = Gst.Buffer.new_wrapped(datos)
-                b.pts, b.duration = pts, dur
+                b.pts, b.duration = pts - (PRIMA_AAC if src is a else 0), dur
                 src.emit("push-buffer", b)
             k += 1
             m = self.pipe.get_bus().pop_filtered(Gst.MessageType.ERROR)

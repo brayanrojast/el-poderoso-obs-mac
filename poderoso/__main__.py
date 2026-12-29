@@ -38,13 +38,18 @@ def main():
     os.environ["PODEROSO_EDICION"] = a.edicion  # antes de importar lo demás: define carpetas y textos
     a.puerto_srt = a.puerto_srt or (9100 if a.edicion == "colombia" else 9001)
 
+    if os.environ.get("OBS_DEPURAR", "").isdigit():
+        # Para la compilación: si algo se cuelga, dice en qué línea está cada hilo
+        import faulthandler
+        faulthandler.dump_traceback_later(int(os.environ["OBS_DEPURAR"]), repeat=True)
+
     if a.diagnostico:
         from .diagnostico import informe
         from .gst import preparar_decodificadores
         logging.basicConfig(level=logging.ERROR)
         preparar_decodificadores()
         print(informe(a.baja), flush=True)
-        return 0
+        os._exit(0)   # sin esperar a hilos de GStreamer que ya no hacen falta
 
     sys.setswitchinterval(0.002)
     from .config import Config

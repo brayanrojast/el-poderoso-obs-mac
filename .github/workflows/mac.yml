@@ -16,7 +16,8 @@ jobs:
       - id: v
         run: echo "v=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' poderoso/__init__.py)" >> "$GITHUB_OUTPUT"
       - run: for e in clasica colombia; do mac/empaquetar.sh "${{ steps.v.outputs.v }}" $e; done
-      - run: for d in dist/*.dmg; do mac/verificar.sh "$d"; done
+      - run: f=0; for d in dist/*.dmg; do mac/verificar.sh "$d" || f=1; done; exit $f
+        timeout-minutes: 12
       - name: Publicar
         if: startsWith(github.ref, 'refs/tags/v')
         env: { GH_TOKEN: "${{ github.token }}", ETIQUETA: "${{ github.ref_name }}" }

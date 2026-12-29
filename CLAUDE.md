@@ -47,6 +47,8 @@ Hay otro Claude trabajando en este VPS, además de servicios en producción.
 - En SRT manda la latencia más alta de los dos extremos: el usuario usa Mavis Camera, que venía en 1000 ms.
 - El programa arranca siempre en 1080p30 (decisión del usuario, 2026-12-29), también en "OS" aunque su medición proponga menos. Solo `--baja`, para pruebas, lo reduce.
 - Incrustar la consola: solo la página, solo desde `http://127.0.0.1:8801` y solo con `OS_PANEL=1` en Linux (`web.py:_en_panel`). En Mac, nunca.
+- `avenc_aac` retrasa el sonido 1024 muestras (21 ms) sin declararlo: se descuenta en `salidas.py` (`PRIMA_AAC`).
+- `mac/verificar.sh`: cada paso con límite de tiempo; una tarea de Mac cancelada a la fuerza no deja registro.
 - VideoToolbox elige el chip: no afirmar que trabaja la Radeon.
 - Claude (`claude.py`): opcional, clave del usuario, solo tres ajustes con límites.
 - En Mac no fijar `GST_REGISTRY_1_0` desde el lanzador: gstreamer-bundle lo concatena. Lo pone `plataforma/macos.py`.
