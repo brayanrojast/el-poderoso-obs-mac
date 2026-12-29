@@ -38,7 +38,8 @@ clang -arch x86_64 -mmacosx-version-min=12.0 -fobjc-arc -O2 -Wall -framework Coc
 xattr -cr "$APP"
 echo "Firmando"
 find "$APP/Contents/Resources" -type f \( -name '*.dylib' -o -name '*.so' -o -perm +111 \) -print0 | while IFS= read -r -d '' f; do
-  file -b "$f" | grep -q Mach-O && printf '%s\0' "$f"; done | xargs -0 -n 40 codesign --force --sign - --timestamp=none 2>/dev/null
+  case "$(file -b "$f")" in *Mach-O*) printf '%s\0' "$f" ;; esac; done > build/firmar.lista
+xargs -0 -n 40 codesign --force --sign - --timestamp=none < build/firmar.lista 2> build/firma.txt || { tail -20 build/firma.txt; exit 1; }
 codesign --force --sign - --timestamp=none "$APP"
 codesign --verify --deep --strict "$APP" && echo "Firma ad-hoc correcta"
 du -sh "$APP"

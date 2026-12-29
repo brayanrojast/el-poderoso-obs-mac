@@ -20,12 +20,13 @@ done
 P() { curl -sf -H 'X-Poderoso: 1' -d "$1" $B/api/accion; echo; }
 P '{"accion":"grabar","datos":{"activo":true}}'; sleep 5
 P '{"accion":"fundir"}'; sleep 5
-curl -s $B/api/estado | head -c 1500; echo
-curl -s $B/api/estado | grep -q "\"edicion\": \"$([ $SRT = 9100 ] && echo colombia || echo clasica)\""
+# Sin tuberías: grep -q y head cierran antes y, con pipefail, curl contaría como fallo
+E=$(curl -s $B/api/estado); echo "${E:0:1500}"
+grep -q "\"edicion\": \"$([ $SRT = 9100 ] && echo colombia || echo clasica)\"" <<< "$E"
 if [ $SRT = 9100 ]; then
   for t in arpa marcos; do
     P "{\"accion\":\"previo\",\"datos\":{\"escena\":{\"tipo\":\"$t\",\"cams\":[1,2]}}}"; P '{"accion":"cortinilla","datos":{"nombre":"hojas"}}'; sleep 5
-    curl -s $B/api/estado | grep -q "\"programa\": {\"tipo\": \"$t\""
+    E=$(curl -s $B/api/estado); grep -q "\"programa\": {\"tipo\": \"$t\"" <<< "$E" || { echo "No salió al aire: $t"; exit 1; }
   done
 fi
 P '{"accion":"grabar","datos":{"activo":false}}'; sleep 6

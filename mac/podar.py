@@ -44,7 +44,7 @@ for p in paquetes:
                     borrar.append(r)
                 else:
                     libs[a] = r
-encontrados = {re.fullmatch(r"libgst(\w+)\.dylib", os.path.basename(r)).group(1) for r in raices if "/gstreamer-1.0/" in r}
+encontrados = {m.group(1) for r in raices if (m := re.fullmatch(r"libgst(\w+)\.dylib", os.path.basename(r)))}
 print("Complementos que no trae el paquete:", sorted(COMPLEMENTOS - encontrados))
 # Bibliotecas que PyGObject abre por nombre desde los typelib
 pendientes = raices + [r for n, r in libs.items() if re.match(
