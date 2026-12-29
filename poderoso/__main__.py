@@ -26,7 +26,8 @@ def main():
     p = argparse.ArgumentParser(prog="poderoso", description="El poderoso OBS")
     p.add_argument("--puerto", type=int, default=8800)
     p.add_argument("--puerto-libre", action="store_true", help="si el puerto está ocupado, usa otro")
-    p.add_argument("--puerto-srt", type=int, default=9001)
+    p.add_argument("--edicion", choices=("clasica", "colombia"), default=os.environ.get("PODEROSO_EDICION") or "clasica")
+    p.add_argument("--puerto-srt", type=int, help="primer puerto SRT: 9001, o 9100 en la edición colombia")
     p.add_argument("--host-srt", default="0.0.0.0")
     p.add_argument("--baja", action="store_true", help="960x540 para pruebas")
     p.add_argument("--demo", action="store_true", help="arranca con cámaras simuladas")
@@ -34,6 +35,8 @@ def main():
     p.add_argument("--diagnostico", action="store_true")
     p.add_argument("--con-padre", action="store_true", help="se cierra si el lanzador desaparece")
     a = p.parse_args()
+    os.environ["PODEROSO_EDICION"] = a.edicion  # antes de importar lo demás: define carpetas y textos
+    a.puerto_srt = a.puerto_srt or (9100 if a.edicion == "colombia" else 9001)
 
     if a.diagnostico:
         from .diagnostico import informe

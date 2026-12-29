@@ -15,7 +15,7 @@ if [ ! -x "$E/bin/python" ] || [ ! -x "$E/bin/cmake" ]; then
   A=create; [ -d "$E/conda-meta" ] && A=install
   "$D/bin/micromamba" $A -y -q -p "$E" -c conda-forge --override-channels \
     python=3.13 gstreamer=$GST gst-plugins-base gst-plugins-good gst-plugins-bad \
-    gst-plugins-ugly gst-libav gst-python numpy pillow segno pytest \
+    gst-plugins-ugly gst-libav gst-python numpy pillow segno lz4 pytest \
     pkg-config cmake make c-compiler cxx-compiler
 fi
 P="$E/lib/gstreamer-1.0/libgstsrt.so"
@@ -47,4 +47,5 @@ if [ ! -f "$P" ]; then
   cd ../..
 fi
 rm -rf .dev/dl .dev/mamba/pkgs
+CC="$(command -v cc || ls "$E"/bin/x86_64-conda-linux-gnu-gcc)" tools/compilar_mezcla.sh
 "$E/bin/gst-inspect-1.0" srtsrc | sed -n '1,12p'

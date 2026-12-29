@@ -8,6 +8,7 @@ El motor es el mismo que en macOS. Lo propio de cada sistema está en `poderoso/
 ./iniciar-linux.sh            # consola en http://127.0.0.1:8800, sin abrir navegador
 ./iniciar-linux.sh --demo     # con cámaras simuladas
 ./iniciar-linux.sh --baja     # 960x540, para equipos modestos
+./iniciar-linux.sh --edicion colombia   # edición "La poderosa Colombia" (SRT desde UDP 9100, datos aparte)
 ```
 
 | Variable | Para qué | Valor inicial |
@@ -20,6 +21,8 @@ El motor es el mismo que en macOS. Lo propio de cada sistema está en `poderoso/
 - Se detiene con SIGTERM: cierra la grabación y la pasa a MP4 antes de salir. En systemd usa `TimeoutStopSec=180`.
 - Imprime `LISTO http://127.0.0.1:8800/` en la salida estándar al estar listo.
 - Escucha SRT en UDP 9001 a 9004 en todas las interfaces (`--host-srt 127.0.0.1` lo limita). La consola solo escucha en 127.0.0.1.
+- La edición Colombia escucha en UDP 9100 a 9103 y guarda en `~/.local/share/la-poderosa-colombia`.
+- `poderoso/_mezcla.so` (mezcla de gráficas en C) se compila con `tools/compilar_mezcla.sh`; `iniciar-linux.sh` lo intenta si falta. Sin él funciona, pero con mucha más CPU: al empaquetar para otra distro conviene compilarlo antes (`apt install gcc libc6-dev` solo para construir).
 - No necesita ser root. Para el micrófono, el usuario debe tener sesión de PipeWire o PulseAudio.
 
 ## Dependencias de Debian
@@ -27,7 +30,7 @@ El motor es el mismo que en macOS. Lo propio de cada sistema está en `poderoso/
 Se necesita **GStreamer 1.28** (`start-time-selection`, `appsrc` con descarte y correcciones de SRT). Al 29-12-2026 está en sid (1.28.10); trixie trae 1.26, versión con la que **no se ha probado**.
 
 ```sh
-apt install python3 python3-gi python3-gst-1.0 python3-numpy python3-pil \
+apt install python3 python3-gi python3-gst-1.0 python3-numpy python3-pil python3-lz4 \
   gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0 \
   gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
   gstreamer1.0-plugins-ugly gstreamer1.0-libav \

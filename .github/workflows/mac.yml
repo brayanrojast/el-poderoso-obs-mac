@@ -15,12 +15,12 @@ jobs:
         with: { path: build/cache, key: "mac-${{ hashFiles('mac/requisitos*.txt', 'mac/podar.py', 'mac/empaquetar.sh') }}" }
       - id: v
         run: echo "v=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' poderoso/__init__.py)" >> "$GITHUB_OUTPUT"
-      - run: mac/empaquetar.sh "${{ steps.v.outputs.v }}"
-      - run: mac/verificar.sh dist/*.dmg
+      - run: for e in clasica colombia; do mac/empaquetar.sh "${{ steps.v.outputs.v }}" $e; done
+      - run: for d in dist/*.dmg; do mac/verificar.sh "$d"; done
       - name: Publicar
         if: startsWith(github.ref, 'refs/tags/v')
         env: { GH_TOKEN: "${{ github.token }}", ETIQUETA: "${{ github.ref_name }}" }
         run: |
           [ "$ETIQUETA" = "v${{ steps.v.outputs.v }}" ] || { echo "La etiqueta no coincide con la versión"; exit 1; }
           gh release delete "$ETIQUETA" --yes 2>/dev/null || true
-          gh release create "$ETIQUETA" dist/*.dmg dist/*.sha256 --title "El poderoso OBS ${ETIQUETA#v}" --notes-file mac/LEEME.txt
+          gh release create "$ETIQUETA" dist/*.dmg dist/*.sha256 --title "El poderoso OBS ${ETIQUETA#v}" --notes-file mac/NOTAS.md

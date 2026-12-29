@@ -6,6 +6,7 @@ import os
 import re
 import tempfile
 import threading
+import time
 
 from .plataforma import actual
 
@@ -35,6 +36,7 @@ INICIAL = {
     "kbps": {"h": 6000, "v": 4000, "audio": 160},
     "grabar": {"h": True, "v": False},
     "destinos": [],
+    "co": {},
 }
 
 
@@ -66,15 +68,39 @@ class Config:
         os.makedirs(self.videos, exist_ok=True)
         self.candado = threading.RLock()
         self._pendiente = None
-        self.d = self._leer("config.json", INICIAL)
+        self.d = self._leer("config.json", self._inicial())
         cams = self.d["camaras"] if isinstance(self.d["camaras"], list) else []
-        self.d["camaras"] = [_mezclar(INICIAL["camaras"][i], cams[i] if i < len(cams) else {}) for i in range(4)]
+        base = self._inicial()["camaras"]
+        self._vencer()
+        self.d["camaras"] = [_mezclar(base[i], cams[i] if i < len(cams) else {}) for i in range(4)]
         try:
             with open(self.ruta("claves.json"), encoding="utf-8") as f:
                 self.claves = {str(k): str(v) for k, v in json.load(f).items()}
             os.chmod(self.ruta("claves.json"), 0o600)
         except (OSError, ValueError, AttributeError):
             self.claves = {}
+
+    def _inicial(self):
+        """La edición Colombia trae sus textos; su chat, relojes y tarjetas se limpian si pasaron más de 3 horas."""
+        self.edicion = os.environ.get("PODEROSO_EDICION", "clasica")
+        if self.edicion != "colombia":
+            return INICIAL
+        from .colombia import ESTADO
+        d = copy.deepcopy(INICIAL)
+        d["co"] = dict(ESTADO)
+        for i, n in enumerate(("General", "Cerca")):
+            d["camaras"][i]["nombre"] = n
+        d["camaras"][1]["silencio"] = True  # un solo micrófono encendido, como pide el paquete original
+        return d
+
+    def _vencer(self):
+        try:
+            viejo = time.time() - os.path.getmtime(self.ruta("config.json")) > 3 * 3600
+        except OSError:
+            return
+        if viejo and self.edicion == "colombia":
+            from .colombia import ESTADO, VIVOS
+            self.d["co"].update({k: ESTADO[k] for k in VIVOS})
 
     def ruta(self, nombre):
         return os.path.join(self.carpeta, nombre)

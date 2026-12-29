@@ -11,8 +11,9 @@ import time
 import numpy as np
 
 from .camara import Oido
-from .escenas import geometria
+from .escenas import ENTRADAS, TARJETAS, geometria
 from .gst import AUDIO_CAPS, MS, SEG, Entrada, Gst, ahora, al_recibir, crear, error_de, video_caps
+from .reproductor import Reproductor
 
 log = logging.getLogger("poderoso")
 
@@ -29,6 +30,8 @@ class Imagen:
         self.espera = 0
         self.cuadros = 0
         self.cajas = [[], []]
+        self.telon = None      # (nombre, inicio) de la cortinilla en curso
+        self.alfa = 0.0        # opacidad de la escena que entra
 
     def preparar(self, pipe):
         c = pipe.get_by_name("comp_" + self.clave)
@@ -43,8 +46,9 @@ class Imagen:
                 if i:
                     p.set_property("max-last-buffer-repeat", 1500 * MS)
 
-    def pedir(self, escena, dur):
-        self.pendiente = (escena, dur)
+    def pedir(self, escena, dur, telon=None):
+        """dur en ms; con telón, el cambio ocurre de golpe cuando la cortinilla tapa el cuadro."""
+        self.pendiente = (escena, dur, telon)
 
     def _colocar(self, j, escena, alfa):
         enc = {i + 1: c["vertical"] for i, c in enumerate(self.m.motor.cfg.d["camaras"])}
@@ -87,26 +91,35 @@ class Imagen:
         if self.trans is None:
             if self.pendiente is None:
                 return
-            escena, dur = self.pendiente
+            escena, dur, telon = self.pendiente
             self.pendiente = None
+            self.m.vestir(self.clave, 1 - self.activo, escena, telon)
             self._colocar(1 - self.activo, escena, 0.0)
-            # El recorte vertical necesita unos cuadros para llegar al compositor
-            self.espera = 4 if self.cortes else 0
-            self.trans = [escena, dur, None]
+            # El recorte vertical y el fondo nuevo necesitan unos cuadros para llegar al compositor
+            self.espera = 4 if self.cortes or self.m.motor.edicion != "clasica" else 0
+            self.trans = [escena, dur, None, telon]
         if self.espera > 0:
             self.espera -= 1
             return
-        escena, dur, t0 = self.trans
+        escena, dur, t0, telon = self.trans
         if t0 is None:
             self.trans[2] = t0 = t
-        a = 1.0 if dur <= 0 or (self.pendiente and self.pendiente[1] == 0) else min(1.0, (t - t0) / (dur * MS))
+            if telon:
+                self.telon = (telon, t)
+        if telon:
+            a = 1.0 if t - t0 >= dur * MS else 0.0
+        else:
+            a = 1.0 if dur <= 0 or (self.pendiente and self.pendiente[1] == 0) else min(1.0, (t - t0) / (dur * MS))
         nuevo = 1 - self.activo
-        self._alfa(nuevo, a * a * (3 - 2 * a))
+        self.alfa = a * a * (3 - 2 * a)
+        self._alfa(nuevo, self.alfa)
         if a >= 1.0:
             viejo, self.activo = self.activo, nuevo
             self._alfa(viejo, 0.0)
             self.trans = None
+            self.alfa = 0.0
             self.escena = escena
+            self.m.quitar_video(self.clave, viejo)
 
     def reencuadrar(self):
         """Cambia el recorte vertical en vivo, sin transición."""
@@ -122,6 +135,7 @@ class Imagen:
 
 class Mezclador(threading.Thread):
     LATENCIA = 60  # ms
+    TARDE = 400    # ms de atraso con que empieza a saltar cuadros; menos que eso se recupera solo
 
     def __init__(self, motor):
         super().__init__(daemon=True, name="mezclador")
@@ -133,7 +147,11 @@ class Mezclador(threading.Thread):
         self.pipe = None
         self.t_cuadro = time.monotonic()
         self.reinicios = 0
-        self.fondos = {}
+        self.saltados = 0
+        self.fondos = {}       # (formato, juego) -> imagen fija
+        self.videos = {}       # juego -> Reproductor
+        self.tibio = None      # Reproductor de la escena en previo, listo para arrancar
+        self.cv = threading.Lock()
 
     def _desc(self):
         m, t = self.motor, ahora() + 100 * MS
@@ -145,9 +163,8 @@ class Mezclador(threading.Thread):
              f"audiomixer name=mix output-buffer-duration={20 * MS} {agg} ! {AUDIO_CAPS} ! volume name=master ! rglimiter "
              "! appsink name=sal_a sync=false async=false max-buffers=20"]
         for f in "hv":
-            d.append(f"appsrc name=fondo_{f} {entra} max-buffers=2 ! tee name=tf{f}")
             for j in (0, 1):
-                d.append(f"tf{f}. ! {cola} ! comp_{f}.sink_{j * 5}")
+                d.append(f"appsrc name=fondo_{f}{j} {entra} max-buffers=8 ! comp_{f}.sink_{j * 5}")
         for i in range(1, 5):
             d.append(f"appsrc name=v{i} {entra} max-buffers=45 ! tee name=t{i}")
             for j in (0, 1):
@@ -155,7 +172,7 @@ class Mezclador(threading.Thread):
             d.append(f"t{i}. ! {cola} ! valve name=vert{i} ! tee name=tv{i}")
             for j in (0, 1):
                 d.append(f"tv{i}. ! {cola} ! videocrop name=corte{j}_{i} ! comp_v.sink_{j * 5 + i}")
-        for i in range(1, 6):
+        for i in range(1, 7):
             d.append(f"appsrc name=a{i} {entra} max-buffers=120 ! queue max-size-time={100 * MS} ! mix.sink_{i}")
         return " ".join(d)
 
@@ -170,26 +187,93 @@ class Mezclador(threading.Thread):
         if e:
             e.empujar(muestra, buffer, t, desfase)
 
-    def poner_fondo(self, clave, nv12):
-        """Imagen fija detrás de las cámaras (y pantalla de pausa)."""
-        self.fondos[clave] = bytes(nv12)
+    def vestir(self, clave, j, escena, telon=None):
+        """Prepara el fondo de la escena en el juego oculto: imagen fija y, si lo lleva, su video."""
+        m = self.motor
+        self.fondos[clave, j] = m.fondo_de(escena, clave)
+        self._empujar_fondo(clave, j, self.fondos[clave, j])
+        if clave != "h":
+            return
+        v = m.video_de(escena)
+        with self.cv:
+            viejo = self.videos.pop(j, None)
+            if viejo:
+                viejo.salir.set()
+            if v and self.entradas:
+                r, self.tibio = self.tibio, None
+                if not (r and self._sirve(r, v)):
+                    if r:
+                        r.salir.set()
+                    r = Reproductor(self, v[0], escena, v[1], v[2])
+                    r.start()
+                r.escena = escena
+                self.videos[j] = r
+                # Con cortinilla, el video empieza justo cuando se descubre
+                threading.Timer(self.motor.corte_telon(telon) / 1000, r.ya.set).start()
+
+    @staticmethod
+    def _sirve(r, v):
+        return r.is_alive() and (r.ruta, r.bucle) == (v[0], v[1]) and (r.base_v is None) == (v[2] is None)
+
+    def calentar(self, escena):
+        """Deja cargado el video de la escena en previo: abrirlo en el momento del corte robaría tiempo al vivo."""
+        v = self.motor.video_de(escena)
+        with self.cv:
+            if v and self.tibio and self._sirve(self.tibio, v):
+                return
+            if self.tibio:
+                self.tibio.salir.set()
+            self.tibio = Reproductor(self, v[0], escena, v[1], v[2]) if v and self.entradas else None
+            if self.tibio:
+                self.tibio.start()
+
+    def juego_de(self, clave, escena):
+        """En qué juego (0 o 1) está puesta esa escena; None si ya salió. h y v pueden no coincidir."""
+        im = self.imagenes[clave]
+        if im.trans and im.trans[0] is escena:
+            return 1 - im.activo
+        return im.activo if im.escena is escena else None
+
+    def quitar_video(self, clave, j):
+        if clave == "h":
+            with self.cv:
+                r = self.videos.pop(j, None)
+                if r:
+                    r.salir.set()
+
+    def refrescar_fondos(self):
+        """Vuelve a dibujar el fondo de lo que está puesto (cambió un ajuste)."""
+        for c, im in self.imagenes.items():
+            for j, e in ((im.activo, im.escena), (1 - im.activo, (im.trans or [None])[0])):
+                if e:
+                    self.fondos[c, j] = self.motor.fondo_de(e, c)
+
+    def _empujar_fondo(self, f, j, datos):
+        im, src = self.imagenes[f], self.pipe.get_by_name(f"fondo_{f}{j}")
+        if not src.get_property("caps"):
+            src.set_property("caps", Gst.Caps.from_string(video_caps(im.W, im.H, 0)))
+        b = Gst.Buffer.new_wrapped(datos)
+        b.pts = ahora() - (src.get_static_pad("src").get_offset() or 0)
+        src.emit("push-buffer", b)
 
     def _empujar_fondos(self):
-        for f, datos in list(self.fondos.items()):
-            im, src = self.imagenes[f], self.pipe.get_by_name("fondo_" + f)
-            if not src.get_property("caps"):
-                src.set_property("caps", Gst.Caps.from_string(video_caps(im.W, im.H, 0)))
-            b = Gst.Buffer.new_wrapped(datos)
-            b.pts = ahora()
-            src.emit("push-buffer", b)
+        for (f, j), datos in list(self.fondos.items()):
+            if not any(v.empezo and self.juego_de(f, v.escena) == j for v in list(self.videos.values())):
+                self._empujar_fondo(f, j, datos)
 
     # ---- salidas
     def _cuadro(self, clave):
         im = self.imagenes[clave]
+        pad = self.pipe_nuevo.get_by_name("sal_" + clave).get_static_pad("sink")
 
         def f(muestra, buffer, t):
             if clave == "h":
                 self.t_cuadro = time.monotonic()
+            # Si el equipo no alcanza, se saltan cuadros: acumular atraso separaría la imagen del sonido
+            tarde = ahora() - t - self.LATENCIA * MS
+            if tarde > self.TARDE * MS:
+                self.saltados += 1
+                pad.push_event(Gst.Event.new_qos(Gst.QOSType.UNDERFLOW, 1.0, tarde // 2, t))
             self.motor.cuadro(clave, muestra, buffer, t)
             im.tic(t)
         return f
@@ -207,7 +291,7 @@ class Mezclador(threading.Thread):
         al_aire = self.motor.camaras_al_aire()
         for i in range(1, 6):
             c = d["camaras"][i - 1] if i < 5 else d["mic"]
-            fuera = i < 5 and c["sigue_video"] and i not in al_aire
+            fuera = i < 5 and (self.motor.programa["tipo"] in ENTRADAS + TARJETAS or c["sigue_video"] and i not in al_aire)
             pad = p.get_by_name("mix").get_static_pad(f"sink_{i}")
             pad.set_property("volume", float(c["volumen"]))
             pad.set_property("mute", bool(c["silencio"] or fuera))
@@ -223,6 +307,13 @@ class Mezclador(threading.Thread):
                 log.exception("El mezclador falló; lo reinicio")
             finally:
                 p, self.pipe, self.entradas = self.pipe, None, {}
+                with self.cv:
+                    for r in self.videos.values():
+                        r.salir.set()
+                    self.videos = {}
+                    if self.tibio:
+                        self.tibio.salir.set()
+                        self.tibio = None
                 if p:
                     p.set_state(Gst.State.NULL)
             if not self.salir.is_set():
@@ -230,11 +321,13 @@ class Mezclador(threading.Thread):
                 self.salir.wait(0.3)
 
     def _vivir(self):
-        p = crear(self._desc())
+        p = self.pipe_nuevo = crear(self._desc())
         for im in self.imagenes.values():
             vieja = im.trans[0] if im.trans else im.escena
-            im.activo, im.trans, im.escena, im.cajas = 0, None, None, [[], []]
+            im.activo, im.trans, im.escena, im.cajas, im.telon, im.alfa = 0, None, None, [[], []], None, 0.0
             im.preparar(p)
+            for j in (0, 1):
+                self.fondos[im.clave, j] = self.motor.fondo_de(vieja or self.motor.programa, im.clave)
             if vieja and not im.pendiente:
                 im.pedir(vieja, 0)
         al_recibir(p.get_by_name("sal_h"), self._cuadro("h"))
@@ -245,7 +338,7 @@ class Mezclador(threading.Thread):
         self._empujar_fondos()
         self.t_cuadro = time.monotonic() + 3
         p.set_state(Gst.State.PLAYING)
-        self.entradas = {k: Entrada(p.get_by_name(k)) for k in [f"v{i}" for i in range(1, 5)] + [f"a{i}" for i in range(1, 6)]}
+        self.entradas = {k: Entrada(p.get_by_name(k)) for k in [f"v{i}" for i in range(1, 5)] + [f"a{i}" for i in range(1, 7)]}
         while not self.salir.is_set():
             m = p.get_bus().timed_pop_filtered(400 * MS, Gst.MessageType.ERROR)
             if m is not None:

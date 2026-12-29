@@ -2,6 +2,7 @@
 import copy
 import logging
 import os
+import re
 import resource
 import secrets
 import shutil
@@ -11,11 +12,12 @@ import threading
 import time
 import urllib.parse
 
-from . import REPO, VERSION, claude, latencia, sincronia
+from . import REPO, VERSION, claude, colombia, latencia, sincronia
 from .camara import Camara, Microfono
+from .chat import Chat, video_id
 from .codificador import Codificador
 from .config import INICIAL, Config, disimular
-from .escenas import geometria, normalizar
+from .escenas import ENTRADAS, geometria, normalizar
 from .graficas import Graficas, fondo
 from .gst import MS, SEG, Entrada, Gst, ahora, al_recibir, crear, error_de, preparar_decodificadores, video_caps
 from .mezclador import Mezclador
@@ -60,7 +62,7 @@ class Monitor:
 
     def __init__(self, motor, ident, W, H, w, h):
         self.p = crear(f"appsrc name=e is-live=true format=time max-buffers=2 max-bytes=0 max-time=0 leaky-type=downstream "
-                       f"! queue max-size-buffers=1 leaky=downstream ! videorate drop-only=true max-rate=15 ! videoconvertscale "
+                       f"! queue max-size-buffers=1 leaky=downstream ! videorate drop-only=true max-rate=15 ! videoscale ! video/x-raw,width={w},height={h} ! videoconvert "
                        f"! video/x-raw,format=I420,width={w},height={h} ! jpegenc quality=75 ! appsink name=s sync=false async=false max-buffers=1 drop=true")
         self.e = Entrada(self.p.get_by_name("e"))
         self.ultima = None
@@ -84,6 +86,7 @@ class Motor:
         self.VW, self.VH = (360, 640) if baja else (720, 1280)
         self.mini = (480, 270)
         self.host_srt, self.puerto_srt = host_srt, puerto_srt
+        self.fondos = {}
         self.margen_ms = 80
         self.midiendo_luz = False
         self.medidas = {}
@@ -105,7 +108,16 @@ class Motor:
         preparar_decodificadores()
         for d in self.cfg.d["destinos"]:
             d.setdefault("id", secrets.token_hex(4))
-        self.graficas = {"h": Graficas("h", self.W, self.H, self.cfg), "v": Graficas("v", self.VW, self.VH, self.cfg)}
+        self.edicion = self.cfg.edicion
+        self.corte_ms = 0
+        self.firmes = {}
+        self.espera = "volvemos" if self.edicion == "colombia" else "pausa"
+        if self.edicion == "colombia":
+            self.chat = Chat(self)
+            crear_g = lambda *a: colombia.Colombia(*a, self)
+        else:
+            self.chat, crear_g = None, Graficas
+        self.graficas = {"h": crear_g("h", self.W, self.H, self.cfg), "v": crear_g("v", self.VW, self.VH, self.cfg)}
         self.codificadores = {k: Codificador(self, k) for k in ("h", "v", "audio")}
         self.mezcla = Mezclador(self)
         self.camaras = [Camara(n, self) for n in range(1, 5)]
@@ -116,9 +128,10 @@ class Motor:
     def iniciar(self):
         for g in self.graficas.values():
             g.actualizar()
-        self.refrescar_fondo()
         for f in "hv":
             self.mezcla.imagenes[f].pedir(self.programa, 0)
+        if self.chat:
+            self.chat.start()
         for x in (self.mezcla, *self.codificadores.values(), *self.camaras, self.mic):
             x.start()
         threading.Thread(target=self._vigilar, daemon=True, name="vigia").start()
@@ -161,40 +174,70 @@ class Motor:
     def camaras_al_aire(self):
         return set(self.programa["cams"])
 
-    def _al_aire(self, escena, dur):
+    def corte_telon(self, telon):
+        """Milisegundos hasta que la cortinilla tapa todo el cuadro."""
+        return self.graficas["h"].cort[telon].corte_ms if telon else 0
+
+    def _al_aire(self, escena, dur, telon=None):
         self.programa = escena
         self.vistas = set()
-        self.fundiendo = time.monotonic() + dur / 1000 if dur else 0
+        self.corte_ms = self.corte_telon(telon)
+        if telon:
+            self.graficas["h"].cort[telon].preparar()
+        self.fundiendo = time.monotonic() + (self.graficas["h"].cort[telon].dur_ms if telon else dur) / 1000 if dur or telon else 0
+        if self.edicion == "colombia" and self.cfg.d["co"]["sal"] != "0" and self.cfg.d["co"]["rot"]:
+            self.cfg.d["co"]["rot"] = ""
         for im in self.mezcla.imagenes.values():
-            im.pedir(escena, dur)
-        self.mezcla.aplicar_audio()
+            im.pedir(escena, self.corte_ms if telon else dur, telon)
+        if telon:
+            threading.Timer(self.corte_ms / 1000, self.mezcla.aplicar_audio).start()
+        else:
+            self.mezcla.aplicar_audio()
+
+    def fondo_de(self, escena, clave):
+        """Imagen fija detrás de las cámaras para esa escena."""
+        W, H = (self.W, self.H) if clave == "h" else (self.VW, self.VH)
+        t = escena["tipo"]
+        if self.edicion == "colombia" and t != "pausa":
+            return colombia.fondo_fijo("crema" if t in ENTRADAS else "hojas", W, H)
+        k = (clave, t == "pausa")
+        if k not in self.fondos:
+            self.fondos[k] = fondo(self.cfg, W, H, k[1]).tobytes()
+        return self.fondos[k]
+
+    def video_de(self, escena):
+        return colombia.video_de(escena["tipo"], self.cfg.d["co"], self.VW, self.VH) if self.edicion == "colombia" else None
 
     def refrescar_fondo(self):
-        """El fondo cambia según haya pausa al aire o no."""
-        p = self.programa["tipo"] == "pausa"
-        self.mezcla.poner_fondo("h", fondo(self.cfg, self.W, self.H, p).tobytes())
-        self.mezcla.poner_fondo("v", fondo(self.cfg, self.VW, self.VH, p).tobytes())
+        self.fondos = {}
+        self.mezcla.refrescar_fondos()
 
-    def transicion(self, dur):
+    def transicion(self, dur, telon=None):
         with self.candado:
             vieja, nueva = self.programa, self.previo
             self.rescate_de = None
-            self._al_aire(nueva, dur)
+            self._al_aire(nueva, dur, telon)
             self.previo = vieja
+        if self.edicion == "colombia":  # cuando termine la transición, si nadie cambió el previo
+            t = threading.Timer(3, lambda: self.previo is vieja and self.mezcla.calentar(vieja))
+            t.daemon = True
+            t.start()
 
     def _rescatar(self):
         """Si una cámara al aire pierde señal, pone otra que sí tenga."""
         with self.candado:
             vivas = [c.n for c in self.camaras if c.con_senal]
-            prog = self.programa
-            if self.rescate_de and prog["tipo"] == "pausa" and vivas:
+            prog, t = self.programa, time.monotonic()
+            self.firmes = {n: self.firmes.get(n, t) for n in vivas}
+            if self.rescate_de and prog["tipo"] == self.espera and vivas:
                 vuelta = self.rescate_de if set(self.rescate_de["cams"]) <= set(vivas) else {"tipo": "completa", "cams": vivas[:1]}
                 self.rescate_de = None
                 self._al_aire(vuelta, 0)
                 self.avisar("Volvió la señal: cámara " + ", ".join(map(str, vuelta["cams"])) + " al aire")
                 return
             caidas = [c for c in prog["cams"] if c in self.vistas and c not in vivas]
-            self.vistas |= set(prog["cams"]) & set(vivas)
+            # Una cámara que apenas se conecta puede titubear: solo cuenta si ya llevaba 3 segundos estable
+            self.vistas |= {n for n in prog["cams"] if t - self.firmes.get(n, t) > 3}
             if not caidas or not self.cfg.d["rescate"]:
                 return
             quedan = [c for c in prog["cams"] if c in vivas] or vivas
@@ -203,8 +246,8 @@ class Motor:
                 self.avisar(f"Se cayó la cámara {caidas[0]}. Rescate: cámara {quedan[0]} al aire", "alerta")
             else:
                 self.rescate_de = prog
-                self._al_aire({"tipo": "pausa", "cams": []}, 0)
-                self.avisar("Ninguna cámara tiene señal. Se puso la pausa", "alerta")
+                self._al_aire({"tipo": self.espera, "cams": []}, 0)
+                self.avisar("Ninguna cámara tiene señal. Se puso " + ("Ya volvemos" if self.espera == "volvemos" else "la pausa"), "alerta")
 
     def avisar(self, texto, nivel="info"):
         texto = self.cfg.ocultar(texto)
@@ -216,14 +259,13 @@ class Motor:
     def _vigilar(self):
         cpu0, t0 = self._cpu(), time.monotonic()
         cu = {k: 0 for k in "hv"}
-        tipo = None
         while not self.salir.wait(0.1):
             try:
                 self._rescatar()
-                if tipo != self.programa["tipo"]:
-                    if "pausa" in (tipo, self.programa["tipo"]) or tipo is None:
-                        self.refrescar_fondo()
-                    tipo = self.programa["tipo"]
+                if self.edicion == "colombia":
+                    X = self.cfg.d["co"]
+                    if X["rot"] and int(X["rfin"] or 0) and int(X["rfin"]) <= time.time() * 1000:
+                        X.update(rot="", rfin="0")
                 for k, g in list(self.grabaciones.items()):
                     if g.estado in ("lista", "error") and not g.salir.is_set():
                         g.salir.set()
@@ -357,12 +399,77 @@ class Motor:
     def a_previo(self, p):
         with self.candado:
             self.previo = normalizar(p["escena"])
+        if self.edicion == "colombia":
+            self.mezcla.calentar(self.previo)
 
     def a_cortar(self, p):
         self.transicion(0)
 
     def a_fundir(self, p):
         self.transicion(self.cfg.d["fundido"])
+
+    def a_cortinilla(self, p):
+        if self.edicion != "colombia" or p["nombre"] not in self.graficas["h"].cort:
+            raise Aviso("Esa cortinilla no está en esta edición")
+        self.transicion(0, p["nombre"])
+
+    def a_co(self, p):
+        """Rótulos, tarjetas y ajustes de la edición Colombia."""
+        if self.edicion != "colombia":
+            raise Aviso("Esto es de la edición Colombia")
+        a = p.get("a")
+        if a == "chat":
+            self.chat.mirando = time.monotonic() + 6
+            return {"mensajes": self.chat.ultimos(40), "error": "" if self.cfg.d["co"]["ej"] == "1" else self.chat.error}
+        if a == "clave":
+            k = str(p.get("k", "")).strip()
+            if k and not re.fullmatch(r"[\w-]{20,80}", k):
+                raise Aviso("Esa clave no tiene la forma correcta")
+            self.cfg.poner_clave("youtube_api", k)
+            return None
+        if a == "x" and p.get("vid"):
+            p = {**p, "vid": video_id(p["vid"])}
+            if not p["vid"]:
+                raise Aviso("No reconozco ese enlace de YouTube")
+        with self.candado:
+            e = colombia.cambiar(self.cfg.d["co"], p)
+            if e:
+                raise Aviso(e)
+            self.cfg.guardar()
+        for g in self.graficas.values():
+            g.actualizar()
+
+    def a_revisar(self, p):
+        """Revisión antes de salir: [nivel (0 bien, 1 mirar, 2 arreglar), tema, detalle]."""
+        d, R = self.cfg.d, []
+        for c in self.camaras[:2] if self.edicion == "colombia" else self.camaras:
+            n = d["camaras"][c.n - 1]["nombre"]
+            if c.con_senal:
+                R.append([0 if c.fps > 27 else 1, n, f"Llega bien, {c.fps:.0f} cuadros por segundo"])
+            elif self.edicion == "colombia" or c.reconexiones:
+                R.append([2, n, f"No llega. Revisa la app del iPhone y el puerto {self.puerto_srt + c.n - 1}"])
+        if not any(c.con_senal for c in self.camaras):
+            R.append([2, "Cámaras", "Ninguna cámara tiene señal"])
+        fuentes = [(d["camaras"][c.n - 1]["nombre"], c.oido, d["camaras"][c.n - 1]["silencio"]) for c in self.camaras if c.con_senal]
+        if d["mic"]["dispositivo"]:
+            fuentes.append(("Micrófono", self.mic.oido, d["mic"]["silencio"]))
+        on = [(n, o) for n, o, s in fuentes if not s]
+        suena = [n for n, o in on if o.rms > .002]
+        R.append([2, "Sonido", "Todo está apagado"] if not on else [2, "Sonido", "Sin señal: habla para probar"] if not suena else
+                 [1 if len(on) > 1 else 0, "Sonido", ", ".join(suena) + " con señal" + (". Deja uno solo para evitar eco" if len(on) > 1 else "")])
+        f = self.fps_real["h"]
+        R.append([0 if f >= 28 else 2, "Rendimiento", f"{f:.0f} cuadros por segundo"])
+        g = self.sistema.get("disco_gb", 0)
+        R.append([2 if g < 5 else 1 if g < 15 else 0, "Disco", f"{g:.0f} GB libres"])
+        R.append([0 if self.grabando() else 1, "Grabación", "Grabando" if self.grabando() else "Lista, sin empezar"])
+        con = [x["nombre"] for x in d["destinos"] if self.cfg.claves.get(x["id"])]
+        R.append([0, "Destino", ", ".join(con)] if con else [2, "Destino", "Falta poner a dónde transmitir y su clave"])
+        lat = [c for c in self.camaras if c.con_senal and ((c.srt or {}).get("latencia") or 0) > 500]
+        if lat:
+            R.append([1, "Latencia", f"{d['camaras'][lat[0].n - 1]['nombre']} trabaja con más de medio segundo. Abre Latencia"])
+        if self.edicion == "colombia" and d["co"]["ej"] == "1":
+            R.append([2, "Chat", "Tiene mensajes de ejemplo: quítalos antes del directo"])
+        return R
 
     def a_camara(self, p):
         n = int(p["n"])
@@ -584,7 +691,7 @@ class Motor:
 
     def larix(self, n):
         q = urllib.parse.quote
-        partes = [("conn[][url]", self.direccion_srt(n)), ("conn[][name]", f"El poderoso OBS {n}"), ("conn[][overwrite]", "on"),
+        partes = [("conn[][url]", self.direccion_srt(n)), ("conn[][name]", f"{actual.nombre_app()} {n}"), ("conn[][overwrite]", "on"),
                   ("conn[][mode]", "va"), ("conn[][srtmode]", "c"), ("conn[][srtlatency]", str(self.cfg.d["latencia_srt"])),
                   ("enc[vid][res]", "1920x1080"), ("enc[vid][fps]", "30"), ("enc[vid][bitrate]", "6000"),
                   ("enc[vid][format]", "avc"), ("enc[vid][keyframe]", "1"), ("enc[vid][orientation]", "landscape"),
@@ -602,7 +709,8 @@ class Motor:
             "camaras": [{**c.estado(), "n": c.n, "cfg": d["camaras"][c.n - 1], "url": self.direccion_srt(c.n)} for c in self.camaras],
             "mic": {**d["mic"], "error": self.mic.error}, "master": d["master"], "graficas": d["graficas"],
             "ajustes": {k: d[k] for k in ("fundido", "latencia_srt", "ip", "vertical_activa", "rescate", "kbps", "grabar", "pausa")},
-            "colchon": self.margen_ms,
+            "colchon": self.margen_ms, "edicion": self.edicion,
+            "co": {**d["co"], "clave_yt": bool(self.cfg.claves.get("youtube_api")), "ahora": int(time.time() * 1000)} if self.chat else None,
             "destinos": [{**x, "clave": disimular(self.cfg.claves.get(x["id"], "")),
                           "tx": self.transmisiones[x["id"]].info() if x["id"] in self.transmisiones else None} for x in d["destinos"]],
             "grabacion": {"activa": self.grabando(), "archivos": [g.info() for g in self.grabaciones.values()]},

@@ -3,7 +3,7 @@ import os
 import re
 import subprocess
 
-from .comun import dispositivos_gst, ejecutar, ordenar_ips
+from .comun import dispositivos_gst, ejecutar, nombre_app, ordenar_ips
 
 NOMBRE = "macOS"
 # De mayor a menor preferencia. VideoToolbox elige el chip; la app no lo decide.
@@ -25,11 +25,11 @@ def entorno_hijo():
 
 
 def carpeta_datos():
-    return os.path.expanduser("~/Library/Application Support/El poderoso OBS")
+    return os.path.join(os.path.expanduser("~/Library/Application Support"), nombre_app())
 
 
 def carpeta_videos():
-    return os.path.expanduser("~/Movies/El poderoso OBS")
+    return os.path.join(os.path.expanduser("~/Movies"), nombre_app())
 
 
 def direcciones_ip():

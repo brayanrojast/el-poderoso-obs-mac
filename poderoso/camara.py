@@ -167,7 +167,7 @@ class Camara(threading.Thread):
                     f"! videoconvertscale n-threads=2 add-borders=true ! {video_caps(m.W, m.H)} ! tee name=t "
                     "t. ! queue max-size-buffers=3 max-size-bytes=0 ! appsink name=v sync=false async=false max-buffers=4 "
                     "t. ! queue max-size-buffers=1 leaky=downstream ! valve name=llave ! videorate drop-only=true max-rate=15 "
-                    f"! videoconvertscale ! video/x-raw,format=I420,width={m.mini[0]},height={m.mini[1]} "
+                    f"! videoscale ! video/x-raw,width={m.mini[0]},height={m.mini[1]} ! videoconvert ! video/x-raw,format=I420 "
                     "! jpegenc quality=72 ! appsink name=j sync=false async=false max-buffers=1 drop=true")
             b = Gst.parse_bin_from_description(desc, True)
             al_recibir(b.get_by_name("v"), self._video)

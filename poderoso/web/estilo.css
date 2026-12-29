@@ -151,3 +151,47 @@ details summary{cursor:pointer;color:var(--ambar);margin:6px 0}
 #avisos .alerta{background:var(--ambar);color:#241a00;border-color:#000}
 #sin-motor{position:fixed;inset:0;background:#000c;display:flex;align-items:center;justify-content:center;font:600 24px var(--cond);z-index:70}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* revisión antes de salir */
+.rev{display:grid;gap:7px;margin-top:8px}
+.rev div{display:grid;grid-template-columns:14px 130px 1fr;gap:10px;align-items:baseline;background:var(--ranura);border-radius:6px;padding:9px 12px}
+.rev i{width:11px;height:11px;border-radius:50%;background:var(--previo)}.rev .n1 i{background:var(--ambar)}.rev .n2 i{background:var(--aire)}
+.rev b{font:600 16px var(--cond)}
+
+/* ---------- edición Colombia ---------- */
+@font-face{font-family:Abril;src:url(/co/AbrilFatface-Regular.ttf)}
+.colombia{--chasis:#0a2422;--placa:#0f3431;--placa2:#17443f;--ranura:#061917;--borde:#041311;--luz:#2c625a;--texto:#fef8ee;--suave:#a9c0b8;
+  --goma:#2c5f57;--goma2:#1d4a45;--ambar:#e3b04b;--papel:#fef8ee}
+.colombia h1{font:400 21px Abril,serif;display:flex;align-items:center;gap:9px}
+.colombia h1 img{width:34px;height:34px}
+.colombia .tecla{box-shadow:0 1px 0 #4a857b inset,0 3px 0 #04110f}
+.colombia .tecla.verde{box-shadow:0 0 14px #2fbf5b88,0 1px 0 #9df0b8 inset,0 3px 0 #0f3d1e}
+.colombia .tecla.roja{box-shadow:0 0 16px #f0392b99,0 1px 0 #ffaaa2 inset,0 3px 0 #56120c}
+.colombia #escenas{display:grid;grid-template-columns:repeat(6,82px);gap:7px 6px}
+.colombia .tecla.esc{width:auto;height:44px;min-width:0;padding:0 3px;gap:3px;font-size:13px;white-space:nowrap}
+.colombia .tecla.esc svg{height:14px}
+.colombia #teclas{display:grid;grid-template-columns:62px 62px;gap:7px 6px}
+.colombia #teclas .tecla{height:44px;min-width:0;padding:0 2px;gap:1px}
+.colombia #teclas small{max-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+.colombia .pasos{display:grid;grid-template-columns:1fr 1fr;gap:7px 6px}
+.colombia .pasos .tecla{height:44px}
+.colombia #graficas{display:flex;flex-direction:column;overflow:hidden}
+.colombia .pestanas button{flex:1;white-space:nowrap}
+#co-lista{flex:1;overflow:auto;min-height:0;scrollbar-width:thin;scrollbar-color:var(--luz) transparent;margin:4px -6px 0 0;padding-right:6px}
+#co-lista .graf:first-child{border-top:0}
+#co-lista .cab{gap:6px}#co-lista .cab b:first-child{flex:1}
+.co-fila{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}
+.co-fila .tecla{height:42px;align-items:flex-start;font-size:16px;font-weight:600;gap:1px;padding:0 10px;min-width:0}
+.co-fila .tecla,.co-fila .tecla small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;text-align:left}
+.co-fila .tecla{display:block;line-height:1.15}.co-fila .tecla small{display:block}
+#co-lista .mini{height:27px;padding:0 9px;color:var(--texto);font-size:13px}#co-lista .mini.si{color:#241a00}
+#co-lista .tema{height:auto;min-height:28px;text-align:left;padding:4px 9px;white-space:normal}
+.ops{display:flex;flex-wrap:wrap;gap:5px}
+#co-lista .lin .tecla{height:32px;font-size:14px;border-radius:5px;flex:1;min-width:0}
+#co-lista .pct{width:58px;flex:none;text-align:right}.co-op{flex:1;overflow:hidden;text-overflow:ellipsis;color:var(--texto);font-size:13px}
+#co-cuenta,#co-turno{font:700 19px var(--cond);color:var(--ambar);font-variant-numeric:tabular-nums}
+input[type=time]{background:var(--ranura);border:1px solid #000;border-bottom-color:var(--luz);border-radius:4px;padding:4px 7px;color-scheme:dark}
+.co-pie{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-top:9px;border-top:1px solid var(--borde)}
+.co-pie .tecla{height:36px;font-size:16px;border-radius:6px}
+.co-msg{display:block;width:100%;text-align:left;background:var(--ranura);border:0;border-radius:7px;padding:9px 12px;margin:6px 0}
+.co-msg b{display:block;color:var(--ambar)}.co-msg:hover{background:var(--placa2)}

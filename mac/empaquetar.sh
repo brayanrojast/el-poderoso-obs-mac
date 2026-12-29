@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# Construye la .app y el .dmg en un Mac Intel. Uso: mac/empaquetar.sh VERSION
+# Construye la .app y el .dmg de una edición en un Mac Intel. Uso: mac/empaquetar.sh VERSION clasica|colombia
 set -euo pipefail
 cd "$(dirname "$0")/.."
-V="$1"; PBS=20261215; PY=3.13.18
+V="$1"; ED="$2"; PBS=20261215; PY=3.13.18
 [ "$(uname -m)" = x86_64 ] || { echo "Esto se compila en Intel"; exit 1; }
-C="$PWD/build/cache"; APP="$PWD/build/El poderoso OBS.app"
+case "$ED" in
+  clasica) NOMBRE="El poderoso OBS"; ID=com.brayanrojast.elpoderosoobs; N="El-poderoso-OBS-$V-intel.dmg" ;;
+  colombia) NOMBRE="La poderosa Colombia"; ID=com.brayanrojast.lapoderosacolombia; N="La-poderosa-Colombia-$V-intel.dmg" ;;
+  *) echo "Edición desconocida: $ED"; exit 1 ;;
+esac
+C="$PWD/build/cache"; APP="$PWD/build/$NOMBRE.app"
 mkdir -p "$C" dist; rm -rf "$APP"
 # El Python ya podado queda en la caché de Actions
 if [ ! -f "$C/python/.listo" ]; then
@@ -22,9 +27,10 @@ fi
 R="$APP/Contents/Resources"
 mkdir -p "$APP/Contents/MacOS" "$R/app"
 cp -R "$C/python" "$R/python"; rm -f "$R/python/.listo"
-cp -R poderoso "$R/app/"; find "$R/app" -name __pycache__ -prune -exec rm -rf {} +
-sed "s/@VERSION@/$V/g" mac/Info.plist > "$APP/Contents/Info.plist"; plutil -lint "$APP/Contents/Info.plist"
-"$R/python/bin/python3.13" mac/icono.py build/icono.iconset && iconutil -c icns build/icono.iconset -o "$R/icono.icns"
+cp -R poderoso "$R/app/"; [ "$ED" = colombia ] || rm -rf "$R/app/poderoso/ediciones"; find "$R/app" -name __pycache__ -prune -exec rm -rf {} +
+rm -f "$R/app/poderoso/_mezcla.so"; CC=clang tools/compilar_mezcla.sh "$R/app/poderoso"; rm "$R/app/poderoso/mezcla.c"
+sed "s/@VERSION@/$V/g;s/@NOMBRE@/$NOMBRE/g;s/@ID@/$ID/g;s/@EDICION@/$ED/g" mac/Info.plist > "$APP/Contents/Info.plist"; plutil -lint "$APP/Contents/Info.plist"
+"$R/python/bin/python3.13" mac/icono.py build/icono.iconset "$ED" && iconutil -c icns build/icono.iconset -o "$R/icono.icns"
 clang -arch x86_64 -mmacosx-version-min=12.0 -fobjc-arc -O2 -Wall -framework Cocoa -framework WebKit -framework AVFoundation \
   mac/lanzador.m -o "$APP/Contents/MacOS/ElPoderosoOBS"
 # Todo compilado de antemano: escribir dentro de la app rompería la firma
@@ -36,7 +42,7 @@ find "$APP/Contents/Resources" -type f \( -name '*.dylib' -o -name '*.so' -o -pe
 codesign --force --sign - --timestamp=none "$APP"
 codesign --verify --deep --strict "$APP" && echo "Firma ad-hoc correcta"
 du -sh "$APP"
-D=build/dmg; rm -rf $D; mkdir -p $D; mv "$APP" $D/; ln -s /Applications $D/Applications; cp mac/LEEME.txt "$D/LÉEME.txt"
-N="El-poderoso-OBS-$V-intel.dmg"; rm -f "dist/$N"
-for i in 1 2 3; do hdiutil create -volname "El poderoso OBS" -srcfolder $D -ov -format ULFO "dist/$N" && break; sleep 5; done
+D=build/dmg; rm -rf $D; mkdir -p $D; mv "$APP" $D/; ln -s /Applications $D/Applications; sed "s/@NOMBRE@/$NOMBRE/g" mac/LEEME.txt > "$D/LÉEME.txt"
+rm -f "dist/$N"
+for i in 1 2 3; do hdiutil create -volname "$NOMBRE" -srcfolder $D -ov -format ULFO "dist/$N" && break; sleep 5; done
 (cd dist && shasum -a 256 "$N" | tee "$N.sha256"); ls -lh dist

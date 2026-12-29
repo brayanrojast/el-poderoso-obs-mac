@@ -15,3 +15,4 @@ jobs:
       - run: tools/entorno_linux.sh
       - run: .dev/env/bin/python -m pytest -q pruebas
       - run: .dev/env/bin/python -u pruebas/integracion.py
+      - run: .dev/env/bin/python -u pruebas/integracion_colombia.py

@@ -6,6 +6,7 @@ import time
 from . import VERSION
 from .gst import SEG, Gst, codificador_disponible, crear, desc_codificador, error_de, existe, video_caps
 from .plataforma import actual
+from .plataforma.comun import nombre_app
 
 
 def _cronometrar(desc, cuadros):
@@ -42,7 +43,7 @@ def _tls():
 def informe(rapido=False):
     W, H = (640, 360) if rapido else (1920, 1080)
     n = 90 if rapido else 300
-    L = [f"El poderoso OBS {VERSION} · diagnóstico", *actual.info_equipo(), Gst.version_string(),
+    L = [f"{nombre_app()} {VERSION} · diagnóstico", *actual.info_equipo(), Gst.version_string(),
          f"Codificador elegido: {codificador_disponible()}", f"Prueba: {n} cuadros a {W}x{H}", ""]
     with tempfile.TemporaryDirectory() as d:
         muestra = os.path.join(d, "m.h264")

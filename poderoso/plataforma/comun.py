@@ -1,6 +1,12 @@
+import os
 import re
 import socket
 import subprocess
+
+
+def nombre_app():
+    """Cada edición guarda sus datos y grabaciones aparte. La fija __main__ con PODEROSO_EDICION."""
+    return "La poderosa Colombia" if os.environ.get("PODEROSO_EDICION") == "colombia" else "El poderoso OBS"
 
 
 def ejecutar(*cmd, espera=15):

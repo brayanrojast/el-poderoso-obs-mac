@@ -1,9 +1,9 @@
-EL PODEROSO OBS
+@NOMBRE@
 
-1. Arrastra "El poderoso OBS" a la carpeta Aplicaciones.
+1. Arrastra "@NOMBRE@" a la carpeta Aplicaciones.
 2. Ábrela. macOS dirá que no puede comprobarla: toca "Listo" (no la muevas a la Papelera).
 3. Ve a Ajustes del Sistema > Privacidad y seguridad, baja hasta Seguridad
-   y toca "Abrir igualmente" junto a El poderoso OBS. Confirma con tu contraseña o Touch ID.
+   y toca "Abrir igualmente" junto a @NOMBRE@. Confirma con tu contraseña o Touch ID.
 4. Permite el acceso a la red local cuando lo pida. Sin eso no llegan los iPhones.
 
 Solo se hace la primera vez con cada versión.

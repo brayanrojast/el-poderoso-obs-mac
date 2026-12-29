@@ -9,3 +9,5 @@ __pycache__/
 *.mp4
 *.dmg
 claves.json
+!poderoso/ediciones/**/*.mp4
+_mezcla.so

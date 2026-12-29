@@ -1,18 +1,26 @@
 """Geometría de las escenas. La interfaz recibe lo mismo para dibujar el Previo."""
 
 TIPOS = {"completa": 1, "recuadro": 2, "dos": 2, "cuatro": 4, "pausa": 0}
+# Escenas de la edición Colombia
+COLOMBIA = {"comienza": 0, "arpa": 0, "joropo": 0, "marcos": 2, "chat": 1, "volvemos": 0, "gracias": 0}
+TODAS = {**TIPOS, **COLOMBIA}
+ENTRADAS = ("arpa", "joropo")
+TARJETAS = ("comienza", "volvemos", "gracias")
+# Cajas en píxeles de 1920x1080 y 1080x1920: coinciden con los marcos
+CAJAS = {("marcos", False): [(62, 236, 868, 488), (990, 236, 868, 488)], ("chat", False): [(62, 70, 1328, 747)],
+         ("marcos", True): [(54, 304, 972, 547), (54, 893, 972, 547)], ("chat", True): [(54, 134, 972, 547)]}
 
 
 def normalizar(escena):
     tipo = escena.get("tipo")
-    if tipo not in TIPOS:
+    if tipo not in TODAS:
         raise ValueError("Escena desconocida")
     cams = []
     for c in escena.get("cams", []):
         c = int(c)
         if 1 <= c <= 4 and c not in cams:
             cams.append(c)
-    n = TIPOS[tipo]
+    n = TODAS[tipo]
     for c in (1, 2, 3, 4):
         if len(cams) < n and c not in cams:
             cams.append(c)
@@ -28,7 +36,10 @@ def geometria(escena, W, H, encuadres=None):
     c = escena["cams"]
     t = escena["tipo"]
     vertical = H > W
-    if t == "pausa":
+    if (t, vertical) in CAJAS:
+        a, b = (1080, 1920) if vertical else (1920, 1080)
+        cajas = [(x / a, y / b, w / a, h / b) for x, y, w, h in CAJAS[t, vertical]]
+    elif TODAS[t] == 0:
         cajas = []
     elif t == "completa":
         cajas = [(0, 0, 1, 1)]

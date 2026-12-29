@@ -1,4 +1,4 @@
-// Lanzador nativo de El poderoso OBS: abre el motor (Python) y muestra su interfaz en una ventana.
+// Lanzador nativo de las dos ediciones (Info.plist dice cuál): abre el motor (Python) y muestra su interfaz en una ventana.
 // Con --diagnostico o --sin-ventana se convierte directamente en el motor, sin interfaz.
 #import <AVFoundation/AVFoundation.h>
 #import <Cocoa/Cocoa.h>
@@ -6,7 +6,6 @@
 #include <signal.h>
 #include <unistd.h>
 
-static NSString *const kNombre = @"El poderoso OBS";
 static NSString *const kReleases = @"https://github.com/brayanrojast/el-poderoso-obs/releases";
 
 @interface App : NSObject <NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler>
@@ -20,6 +19,7 @@ static NSString *const kReleases = @"https://github.com/brayanrojast/el-poderoso
 @property int reinicios;
 @end
 
+static NSString *Nombre(void) { return [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleName"]; }
 static NSString *Recursos(void) { return NSBundle.mainBundle.resourcePath; }
 static NSString *Python(void) { return [Recursos() stringByAppendingPathComponent:@"python/bin/python3.13"]; }
 static NSString *Codigo(void) { return [Recursos() stringByAppendingPathComponent:@"app"]; }
@@ -31,6 +31,7 @@ static NSDictionary *Entorno(void) {
   e[@"PYTHONDONTWRITEBYTECODE"] = @"1";
   e[@"PYTHONNOUSERSITE"] = @"1";
   e[@"PYTHONUTF8"] = @"1";
+  e[@"PODEROSO_EDICION"] = [NSBundle.mainBundle objectForInfoDictionaryKey:@"PoderosoEdicion"];
   return e;
 }
 
@@ -53,7 +54,7 @@ static NSDictionary *Entorno(void) {
                                              styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
                                                        NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable
                                                backing:NSBackingStoreBuffered defer:NO];
-  self.ventana.title = kNombre;
+  self.ventana.title = Nombre();
   self.ventana.releasedWhenClosed = NO;
   self.ventana.minSize = NSMakeSize(1120, 790);
   self.ventana.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
@@ -176,14 +177,14 @@ static NSDictionary *Entorno(void) {
 
 - (void)menus {
   NSMenu *b = [NSMenu new];
-  NSMenu *m = [self menu:kNombre en:b];
-  [m addItemWithTitle:@"Acerca de El poderoso OBS" action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
+  NSMenu *m = [self menu:Nombre() en:b];
+  [m addItemWithTitle:[@"Acerca de " stringByAppendingString:Nombre()] action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
   [[m addItemWithTitle:@"Buscar actualización…" action:@selector(actualizacion:) keyEquivalent:@""] setTarget:self];
   [m addItem:NSMenuItem.separatorItem];
   [self opcion:@"Ajustes…" panel:@"ajustes" tecla:@"," en:m];
   [m addItem:NSMenuItem.separatorItem];
   [m addItemWithTitle:@"Ocultar" action:@selector(hide:) keyEquivalent:@"h"];
-  [m addItemWithTitle:@"Salir de El poderoso OBS" action:@selector(terminate:) keyEquivalent:@"q"];
+  [m addItemWithTitle:[@"Salir de " stringByAppendingString:Nombre()] action:@selector(terminate:) keyEquivalent:@"q"];
 
   m = [self menu:@"Edición" en:b];
   [m addItemWithTitle:@"Deshacer" action:@selector(undo:) keyEquivalent:@"z"];
@@ -193,6 +194,7 @@ static NSDictionary *Entorno(void) {
   [m addItemWithTitle:@"Seleccionar todo" action:@selector(selectAll:) keyEquivalent:@"a"];
 
   m = [self menu:@"Herramientas" en:b];
+  [self opcion:@"Revisar todo" panel:@"revisar" tecla:@"r" en:m];
   [self opcion:@"Conectar iPhones" panel:@"iphones" tecla:@"i" en:m];
   [self opcion:@"Asistente de latencia" panel:@"latencia" tecla:@"l" en:m];
   [self opcion:@"Modo demo (activar o quitar)" panel:@"demo" tecla:@"d" en:m];
@@ -222,8 +224,8 @@ static NSDictionary *Entorno(void) {
   [NSFileManager.defaultManager createDirectoryAtPath:r withIntermediateDirectories:YES attributes:nil error:nil];
   [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:r isDirectory:YES]];
 }
-- (void)grabaciones:(id)s { [self abrir:@"~/Movies/El poderoso OBS"]; }
-- (void)datos:(id)s { [self abrir:@"~/Library/Application Support/El poderoso OBS"]; }
+- (void)grabaciones:(id)s { [self abrir:[@"~/Movies" stringByAppendingPathComponent:Nombre()]]; }
+- (void)datos:(id)s { [self abrir:[@"~/Library/Application Support" stringByAppendingPathComponent:Nombre()]]; }
 
 // ---- cierre
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)a { return YES; }

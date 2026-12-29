@@ -65,6 +65,7 @@ function pintar(id) {
 function pintarPrevio() {
   const c = $('#previo'), x = c.getContext('2d'), k = c.width / 1600
   x.fillStyle = E.ajustes.pausa.fondo; x.fillRect(0, 0, c.width, c.height)
+  if (E.co) previoCo(x, c.width, c.height)
   for (const g of E.geometria.h) {
     const b = E.camaras[g.cam - 1].senal && imagenes[g.cam]
     if (b) x.drawImage(b, g.x * k, g.y * k, g.w * k, g.h * k)
@@ -74,6 +75,7 @@ function pintarPrevio() {
       x.fillText(`Cámara ${g.cam} sin señal`, (g.x + g.w / 2) * k, (g.y + g.h / 2) * k)
     }
   }
+  if (E.co) previoCo(x, c.width, c.height, true)
   if (E.previo.tipo === 'pausa') {
     x.fillStyle = E.ajustes.pausa.color; x.font = '700 54px "Barlow Condensed"'; x.textAlign = 'center'
     x.fillText(E.ajustes.pausa.texto.split('\n')[0] || 'Pausa', c.width / 2, c.height / 2 + 16)
@@ -101,7 +103,7 @@ function armar() {
       : id === 'mic' ? '<div class="fila retardo"><button class="mini elegir">Elegir</button><label class="fila" style="margin:0 0 0 auto;gap:4px"><input type="number" class="ret" min="0" max="800" step="10" aria-label="Retraso en milisegundos"> ms</label></div>'
         : '<div class="fila retardo" style="height:24px">Con limitador</div>'}</div>`
   $('#canales').innerHTML = [1, 2, 3, 4].map(n => canal(n, 'Cámara ' + n, true)).join('') + canal('mic', 'Micrófono') + canal('m', 'Máster')
-  armarGraficas()
+  if (E.co) armarCo(); else armarGraficas()
   requestAnimationFrame(agujas)
 }
 
@@ -140,7 +142,7 @@ function dibujarAguja(c, v, tope) {
 /* ---------- refresco ---------- */
 const poner = (el, v) => { if (document.activeElement !== el && el.value !== String(v)) el.value = v }
 const cls = (el, o) => { for (const k in o) el.classList.toggle(k, !!o[k]) }
-const nombreEsc = e => e.tipo === 'pausa' ? 'Pausa' : e.tipo === 'completa' ? E.camaras[e.cams[0] - 1].cfg.nombre : `${ESC[e.tipo][0]} ${e.cams.join(' + ')}`
+const nombreEsc = e => !e.cams.length ? ESC[e.tipo][0] : e.tipo === 'completa' ? E.camaras[e.cams[0] - 1].cfg.nombre : `${ESC[e.tipo][0]} ${e.cams.join(' + ')}`
 const reloj = s => [s / 3600 | 0, (s / 60 | 0) % 60, s % 60].map(v => String(v).padStart(2, '0')).join(':')
 
 function refrescar() {
@@ -193,8 +195,8 @@ function refrescar() {
     }).join('') || '<p class="nota">Agrega YouTube, Instagram u otro destino RTMP. Puedes transmitir a varios a la vez.</p>'
   }
   cls($('#b-demo'), { si: E.demo }); $('#b-demo').textContent = E.demo ? 'Quitar demo' : 'Demo'
-  refrescarGraficas()
-  if (E.previo.tipo === 'pausa' || !E.previo.cams.some(n => E.camaras[n - 1].senal)) pintarPrevio()
+  if (E.co) refrescarCo(); else refrescarGraficas()
+  if (E.previo.tipo === 'pausa' || E.co || !E.previo.cams.some(n => E.camaras[n - 1].senal)) pintarPrevio()
 }
 
 /* ---------- gráficas ---------- */
@@ -231,8 +233,8 @@ let espera = {}
 const luego = (k, f, ms = 120) => { clearTimeout(espera[k]); espera[k] = setTimeout(f, ms) }
 function aPrevio(n) {
   if (!E) return
-  const p = E.previo, uno = p.tipo === 'completa' || p.tipo === 'pausa'
-  const cams = uno ? [n] : p.tipo === 'cuatro' ? [n, ...p.cams.filter(c => c !== n)] : [n, ...p.cams.filter(c => c !== n)].slice(0, 2)
+  const p = E.previo, uno = ['completa', 'pausa', 'comienza', 'arpa', 'joropo', 'volvemos', 'gracias'].includes(p.tipo)
+  const cams = uno ? [n] : p.tipo === 'chat' ? [n] : p.tipo === 'cuatro' ? [n, ...p.cams.filter(c => c !== n)] : [n, ...p.cams.filter(c => c !== n)].slice(0, 2)
   hacer('previo', { escena: { tipo: uno ? 'completa' : p.tipo, cams } })
 }
 document.addEventListener('click', async (e) => {
@@ -305,6 +307,8 @@ document.addEventListener('keydown', (e) => {
     if (t === 'completa') return p[0]
     if (t === 'recuadro') return x > 403 && y > 134 && y < 442 ? p[1] : p[0]
     if (t === 'dos') return y < 640 ? p[0] : p[1]
+    if (t === 'marcos') return y < 581 ? p[0] : p[1]
+    if (t === 'chat') return y < 455 && p[0]
     if (t === 'cuatro') return p[(x > 360) + 2 * (y > 640)]
   }
   c.title = 'Arrastra para mover el encuadre. Rueda para acercar.'
@@ -416,6 +420,15 @@ const PANELES = {
     } catch (e) { c.innerHTML = `<p>${h(e.message)}</p>` }
   },
   latencia: () => panelLatencia(),
+  async revisar() {
+    const c = dialogo('Revisión antes de salir', '<div class="rev"></div>', true)
+    while ($('#dialogo').open && $('.rev', c)) {
+      const r = await api('revisar', {}, true).catch(() => [])
+      if (!$('.rev', c)) return
+      $('.rev', c).innerHTML = r.map(([n, t, d]) => `<div class="n${n}"><i></i><b>${h(t)}</b><span>${h(d)}</span></div>`).join('')
+      await new Promise(r => setTimeout(r, 1500))
+    }
+  },
 }
 
 /* ---------- asistente de latencia ---------- */
@@ -490,4 +503,4 @@ async function medir() {
 /* menú nativo de la app de Mac */
 window.menu = (x) => PANELES[x]?.()
 $('#dialogo').addEventListener('click', e => { if (e.target === $('#dialogo')) $('#dialogo').close() })
-conectar()
+addEventListener('load', conectar)

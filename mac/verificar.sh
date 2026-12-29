@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Instala el .dmg como lo haría una persona y comprueba que la app empaquetada funciona.
 set -euo pipefail
-DMG="$1"; A="/Applications/El poderoso OBS.app"; X="$A/Contents/MacOS/ElPoderosoOBS"
-M=$(hdiutil attach -nobrowse "$DMG" | awk -F'\t' '/Volumes/{print $NF}'); rm -rf "$A"; cp -R "$M/El poderoso OBS.app" /Applications/; hdiutil detach "$M" >/dev/null
-export OBS_DATOS="$RUNNER_TEMP/datos" OBS_VIDEOS="$RUNNER_TEMP/videos"
+DMG="$1"
+case "$DMG" in *Colombia*) NOMBRE="La poderosa Colombia"; SRT=9100 ;; *) NOMBRE="El poderoso OBS"; SRT=9001 ;; esac
+A="/Applications/$NOMBRE.app"; X="$A/Contents/MacOS/ElPoderosoOBS"
+M=$(hdiutil attach -nobrowse "$DMG" | awk -F'\t' '/Volumes/{print $NF}'); rm -rf "$A"; cp -R "$M/$NOMBRE.app" /Applications/; hdiutil detach "$M" >/dev/null
+export OBS_DATOS="$RUNNER_TEMP/datos$SRT" OBS_VIDEOS="$RUNNER_TEMP/videos$SRT"
 echo "== Diagnóstico"; "$X" --diagnostico --baja | tee "$RUNNER_TEMP/diag.txt"
 grep -q "Componentes: completos" "$RUNNER_TEMP/diag.txt"; grep -q "Conexión segura: funciona" "$RUNNER_TEMP/diag.txt"
 echo "== Demo en la app con ventana"
@@ -19,12 +21,19 @@ P() { curl -sf -H 'X-Poderoso: 1' -d "$1" $B/api/accion; echo; }
 P '{"accion":"grabar","datos":{"activo":true}}'; sleep 5
 P '{"accion":"fundir"}'; sleep 5
 curl -s $B/api/estado | head -c 1500; echo
+curl -s $B/api/estado | grep -q "\"edicion\": \"$([ $SRT = 9100 ] && echo colombia || echo clasica)\""
+if [ $SRT = 9100 ]; then
+  for t in arpa marcos; do
+    P "{\"accion\":\"previo\",\"datos\":{\"escena\":{\"tipo\":\"$t\",\"cams\":[1,2]}}}"; P '{"accion":"cortinilla","datos":{"nombre":"hojas"}}'; sleep 5
+    curl -s $B/api/estado | grep -q "\"programa\": {\"tipo\": \"$t\""
+  done
+fi
 P '{"accion":"grabar","datos":{"activo":false}}'; sleep 6
 cat "$OBS_DATOS/registro.log"; ls -l "$OBS_VIDEOS"
 ls "$OBS_VIDEOS"/*.mp4 >/dev/null
 curl -sf $B/api/imagen/h.jpg | file - | grep JPEG
-osascript -e 'quit app "El poderoso OBS"' || pkill -TERM -f ElPoderosoOBS
+osascript -e "quit app \"$NOMBRE\"" || pkill -TERM -f ElPoderosoOBS
 sleep 6; pgrep -fl 'python3.13 -m poderoso' && { echo "Quedó un proceso vivo"; exit 1; }
 codesign --verify --deep --strict "$A" && echo "La firma sigue intacta después de usarla"
-! grep -q Traceback "$OBS_DATOS/registro.log"
-echo "== Todo bien"
+if grep -q Traceback "$OBS_DATOS/registro.log"; then exit 1; fi
+echo "== Todo bien: $NOMBRE"

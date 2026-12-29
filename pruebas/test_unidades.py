@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from poderoso import claude, escenas, latencia, sincronia  # noqa: E402
+from poderoso import claude, escenas, latencia, mezcla, sincronia  # noqa: E402
 from poderoso.config import Config, disimular  # noqa: E402
 from poderoso.gst import MS  # noqa: E402
 
@@ -148,3 +148,25 @@ def test_web_rechaza_a_otros(tmp_path):
     s.shutdown()
     for x in m.monitores.values():
         x.cerrar()
+
+
+@pytest.mark.skipif(not mezcla.NATIVA, reason="falta compilar mezcla.c")
+def test_mezcla_nativa_igual_a_numpy():
+    r = np.random.default_rng(3)
+    a = r.integers(0, 256, (50, 134)).astype(np.uint16)
+    a[:20, :70], a[20:40, 60:] = 0, 255
+    c = r.integers(16, 236, a.shape).astype(np.uint16)
+    fondo = r.integers(0, 256, (60, 200), np.uint8)
+    for q in (256, 255, 130, 3):
+        x, y = fondo.copy(), fondo.copy()
+        mezcla.mezcla16(x[5:55, 7:141], 255 - a, a * c, q)
+        mezcla.np16(y[5:55, 7:141], 255 - a, a * c, q)
+        assert (x == y).all()
+    for can in (1, 2):
+        p = (c * a // 255).astype(np.uint8)
+        p = p if can == 1 else np.stack([p, p], -1)
+        fondo = r.integers(0, 256, (60, 134) + p.shape[2:], np.uint8)
+        x, y = fondo.copy(), fondo.copy()
+        mezcla.mezcla8(x[5:55], a.astype(np.uint8), p)
+        mezcla.np8(y[5:55], a.astype(np.uint8), p)
+        assert (x == y).all()

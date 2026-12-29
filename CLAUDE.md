@@ -25,6 +25,15 @@ Hay otro Claude trabajando en este VPS, además de servicios en producción.
 - `mac/`: lanzador Objective-C, empaquetado, poda y verificación. `pruebas/`: unitarias (pytest) e `integracion.py`.
 - `tools/entorno_linux.sh` crea `.dev/env`. Todo comando de Python va con `.dev/env/bin/python`.
 
+- `poderoso/ediciones/colombia/` y `colombia.py`, `chat.py`, `cortinilla.py`, `reproductor.py`, `web/colombia.js`: edición "La poderosa Colombia". `mezcla.c` + `mezcla.py`: mezcla de capas en C (la compila `tools/compilar_mezcla.sh`; sin ella se usa numpy, mucho más lento).
+- `pruebas/dibujo.py` dibuja la edición sin cámaras ni tiempo real. `pruebas/integracion_colombia.py` la recorre completa.
+
+## Dos ediciones, un motor
+- Se elige con `--edicion clasica|colombia` o `PODEROSO_EDICION`. En Mac son dos apps (`mac/empaquetar.sh VERSION EDICION`), con datos y grabaciones aparte. La Colombia escucha SRT desde el 9100 porque los iPhones del usuario ya tienen 9100 y 9101 en Mavis.
+- La edición Colombia copia el paquete de OBS "OBS-Orquidea-29" del usuario: medidas, colores y animaciones salen de su página original (1920x1080). La vertical es adaptación propia. Cualquier cambio visual se compara con ese original.
+- No se incluyó el control desde el celular de ese paquete: la consola solo escucha en 127.0.0.1.
+- El fondo en movimiento de las escenas con cámaras viene apagado (en el VPS satura; en el Mac falta medirlo).
+
 ## Decisiones y trampas aprendidas
 - Mismo reloj y `base_time` en todos los pipelines (`gst.crear`). Se unen con appsink/appsrc; el desfase va en `pad.set_offset` del appsrc, porque PyGObject no deja cambiar el pts de un buffer compartido.
 - Todos los appsink con `async=false`: una rama cerrada con `valve` nunca hace preroll y congela el pipeline entero.
@@ -40,3 +49,9 @@ Hay otro Claude trabajando en este VPS, además de servicios en producción.
 - Claude (`claude.py`): opcional, clave del usuario, solo tres ajustes con límites.
 - En Mac no fijar `GST_REGISTRY_1_0` desde el lanzador: gstreamer-bundle lo concatena. Lo pone `plataforma/macos.py`.
 - Mac: runner `macos-15-intel`, solo con etiqueta `v*` o a mano. La etiqueta debe coincidir con `VERSION` en `poderoso/__init__.py`.
+- Muchas operaciones pequeñas de numpy en el hilo de video se atascan esperando el candado de Python aunque sobre CPU. Dibujar con una sola llamada nativa por capa.
+- `videoconvertscale` escalando y convirtiendo a la vez cuesta varias veces más que `videoscale ! videoconvert`. En las cámaras se deja el escalado fino por calidad.
+- Si el compositor se atrasa más de 400 ms se le manda un evento QoS para que salte cuadros; sin eso acumulaba segundos de atraso y el video quedaba más corto que el audio.
+- Los videos de escena se cargan al pasar a previo (`Mezclador.calentar`) y con 2 hilos de decodificación: abrirlos en el corte congelaba el vivo.
+- Cortinillas en LZ4, con la descompresión compartida entre horizontal y vertical (zlib por separado no alcanzaba).
+- Una cámara cuenta como "vista" para el rescate solo tras 3 s estable: al conectarse titubea y disparaba la pausa.

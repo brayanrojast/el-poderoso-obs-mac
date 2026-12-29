@@ -4,7 +4,7 @@ import platform
 import shutil
 import subprocess
 
-from .comun import dispositivos_gst, ejecutar, ordenar_ips
+from .comun import dispositivos_gst, ejecutar, nombre_app, ordenar_ips
 
 NOMBRE = "Linux"
 # VA-API si el equipo la tiene; si no, por software. Lo que no exista se omite.
@@ -23,14 +23,14 @@ def entorno_hijo():
 
 def carpeta_datos():
     base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
-    return os.path.join(base, "el-poderoso-obs")
+    return os.path.join(base, "el-poderoso-obs" if nombre_app() == "El poderoso OBS" else "la-poderosa-colombia")
 
 
 def carpeta_videos():
     v = ejecutar("xdg-user-dir", "VIDEOS").strip()
     if not v or v == os.path.expanduser("~"):
         v = os.path.expanduser("~/Videos")
-    return os.path.join(v, "El poderoso OBS")
+    return os.path.join(v, nombre_app())
 
 
 def direcciones_ip():

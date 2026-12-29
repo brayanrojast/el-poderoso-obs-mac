@@ -1,4 +1,4 @@
-"""Gráficas animadas, dibujadas con Pillow y mezcladas sobre NV12 con numpy.
+"""Gráficas animadas, dibujadas con Pillow y mezcladas sobre NV12 (ver mezcla.py).
 
 Solo se tocan los rectángulos ocupados. Cuando no hay nada visible, el cuadro pasa sin copiarse.
 """
@@ -10,6 +10,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from .gst import SEG, Gst
+from .mezcla import mezcla16
 
 log = logging.getLogger("poderoso")
 FUENTES = os.path.join(os.path.dirname(__file__), "web", "fuentes")
@@ -46,7 +47,7 @@ def nv12(img):
 
 
 class Capa:
-    """Imagen RGBA lista para mezclarse: color premultiplicado y opacidad inversa."""
+    """Imagen RGBA lista para mezclarse: color multiplicado por su opacidad y opacidad inversa."""
 
     def __init__(self, img):
         w, h = (img.width + 1) // 2 * 2, (img.height + 1) // 2 * 2
@@ -58,13 +59,10 @@ class Capa:
         a = np.asarray(img.getchannel("A"), np.float32) / 255
         y, uv = a_yuv(img.convert("RGB"))
         a2 = a.reshape(h // 2, 2, w // 2, 2).mean(axis=(1, 3))[..., None]
-        self.a, self.a2 = a, a2
-        self.y, self.uv = y * a, uv * a2
-        self._fija = self._enteros(1.0)
-
-    def _enteros(self, k):
-        return ((255 - self.a * k * 255).round().astype(np.uint16), (self.y * k * 255).round().astype(np.uint16),
-                (255 - self.a2 * k * 255).round().astype(np.uint16), (self.uv * k * 255).round().astype(np.uint16))
+        # La opacidad de UV va repetida por canal: así los dos planos se mezclan igual
+        r = lambda v: np.ascontiguousarray(v.round().astype(np.uint16))
+        self.y = r(255 - a * 255), r(y * a * 255)
+        self.uv = r(255 - np.repeat(a2, 2, 2).reshape(h // 2, w) * 255), r((uv * a2).reshape(h // 2, w) * 255)
 
     def pintar(self, Y, UV, x, y, k=1.0, ancho=None):
         """Mezcla en (x, y); k = opacidad general; ancho = parte visible desde la izquierda."""
@@ -74,16 +72,11 @@ class Capa:
         x0, y0, x1, y1 = max(0, x), max(0, y), min(W, x + w), min(H, y + self.h)
         if x1 <= x0 or y1 <= y0 or k <= 0.003:
             return
-        ia, yp, ia2, uvp = self._fija if k >= 0.997 else self._enteros(k)
+        q = 256 if k >= .997 else int(k * 256)
         s = np.s_[y0 - y:y1 - y, x0 - x:x1 - x]
-        s2 = np.s_[(y0 - y) // 2:(y1 - y) // 2, (x0 - x) // 2:(x1 - x) // 2]
-        for d, i, p in ((Y[y0:y1, x0:x1], ia[s], yp[s]), (UV[y0 // 2:y1 // 2, x0 // 2:x1 // 2], ia2[s2], uvp[s2])):
-            v = d * i
-            v += p
-            v += 128
-            v += v >> 8
-            v >>= 8
-            d[...] = v
+        s2 = np.s_[(y0 - y) // 2:(y1 - y) // 2, x0 - x:x1 - x]
+        mezcla16(Y[y0:y1, x0:x1], self.y[0][s], self.y[1][s], q)
+        mezcla16(UV.reshape(H // 2, W)[y0 // 2:y1 // 2, x0:x1], self.uv[0][s2], self.uv[1][s2], q)
 
 
 def suave(a):

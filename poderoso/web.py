@@ -17,7 +17,8 @@ from .motor import Aviso
 log = logging.getLogger("poderoso")
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 TIPOS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
-         ".ttf": "font/ttf", ".svg": "image/svg+xml", ".png": "image/png"}
+         ".ttf": "font/ttf", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg"}
+EDICION = os.path.join(os.path.dirname(WEB), "ediciones", "colombia")
 
 
 class Cliente:
@@ -174,7 +175,16 @@ class Manejador(BaseHTTPRequestHandler):
             b = io.BytesIO()
             segno.make(m.larix(int(ruta[4])), error="l", micro=False).save(b, kind="svg", scale=4, border=3, dark="#111", light="#fff")
             return self._responder(200, "image/svg+xml", b.getvalue())
-        if ruta.startswith("/logo/") and ruta[6:] in ("h", "v"):
+        if ruta.startswith("/co/marco/") and m.edicion == "colombia":
+            d = m.graficas["h"].marcos.get(ruta[10:-4])
+            if not d:
+                return self._json(404, {"error": "No existe"})
+            b = io.BytesIO()
+            d[1].resize((960, 540)).save(b, "PNG", compress_level=1)
+            return self._responder(200, "image/png", b.getvalue())
+        if ruta.startswith("/co/"):
+            r = os.path.join(EDICION, os.path.basename(ruta)) if m.edicion == "colombia" else ""
+        elif ruta.startswith("/logo/") and ruta[6:] in ("h", "v"):
             a = m.cfg.d["graficas"][ruta[6:]]["logo"]["archivo"]
             r = m.cfg.ruta(os.path.basename(a)) if a else ""
         else:
