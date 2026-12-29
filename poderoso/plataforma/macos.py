@@ -19,6 +19,14 @@ def preparar_entorno():
     os.environ["GST_REGISTRY_1_0"] = os.path.join(d, "gstreamer.bin")
 
 
+def panel():
+    return None   # en Mac nadie puede incrustar la consola
+
+
+def perfil():
+    return {}
+
+
 def entorno_hijo():
     """Para procesos hijos: gstreamer-bundle vuelve a armar estas variables al arrancar."""
     return {k: v for k, v in os.environ.items() if not k.startswith(("GST_", "GI_", "PYGI_")) and k != "PYTHONPATH"}

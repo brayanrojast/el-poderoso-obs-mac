@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .gst import ahora
 from .motor import Aviso
+from .plataforma import actual
 
 log = logging.getLogger("poderoso")
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
@@ -131,17 +132,26 @@ class Manejador(BaseHTTPRequestHandler):
         # Un formulario de otra página no puede poner esta cabecera
         return not escribir or self.headers.get("X-Poderoso") == "1"
 
+    def _en_panel(self, ruta):
+        """Solo la página, solo para mostrarla en el marco del panel de "OS". Órdenes, estado y WebSocket no pasan por aquí."""
+        return bool(actual.panel() and ruta in ("/", "/index.html") and self.headers.get("Host") == f"127.0.0.1:{self.server.puerto}"
+                    and self.headers.get("Origin") is None and self.headers.get("Sec-Fetch-Site") == "same-site"
+                    and self.headers.get("Sec-Fetch-Dest") == "iframe")
+
     def _responder(self, codigo, tipo, datos, extra=()):
+        # Quién puede incrustarla lo hace cumplir el navegador con frame-ancestors
+        panel = actual.panel() if urllib.parse.urlsplit(self.path).path in ("/", "/index.html") else None
         self.send_response(codigo)
         self.send_header("Content-Type", tipo)
         self.send_header("Content-Length", str(len(datos)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("X-Frame-Options", "DENY")
+        if not panel:
+            self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; "
-                         f"connect-src 'self' ws://127.0.0.1:{self.server.puerto} ws://localhost:{self.server.puerto}; frame-ancestors 'none'")
+                         f"connect-src 'self' ws://127.0.0.1:{self.server.puerto} ws://localhost:{self.server.puerto}; frame-ancestors {panel or "'none'"}")
         for k, v in extra:
             self.send_header(k, v)
         self.end_headers()
@@ -151,16 +161,17 @@ class Manejador(BaseHTTPRequestHandler):
         self._responder(codigo, "application/json; charset=utf-8", json.dumps(obj, ensure_ascii=False).encode())
 
     def do_GET(self):
-        if not self._permitido():
+        ruta = urllib.parse.urlsplit(self.path).path
+        if not self._permitido() and not self._en_panel(ruta):
             self.close_connection = True
             return self._json(403, {"error": "Petición rechazada"})
-        ruta = urllib.parse.urlsplit(self.path).path
         m = self.server.motor
         if ruta == "/salud":
             vivo = time.monotonic() - m.mezcla.t_cuadro < 5
             return self._json(200 if vivo else 503, {"estado": "bien" if vivo else "sin imagen", "version": m.estado()["version"],
                                                      "fps": m.fps_real["h"], "camaras": sum(c.con_senal for c in m.camaras),
-                                                     "interfaz": len(self.server.clientes)})
+                                                     "interfaz": len(self.server.clientes),
+                                                     "transmitiendo": bool(m.transmitiendo()), "grabando": bool(m.grabando())})
         if ruta == "/ws":
             return self._ws()
         if ruta == "/api/estado":

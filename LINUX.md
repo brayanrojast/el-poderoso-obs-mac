@@ -16,8 +16,14 @@ El motor es el mismo que en macOS. Lo propio de cada sistema está en `poderoso/
 | `OBS_DATOS` | configuración, claves (permisos 600) y registro | `~/.local/share/el-poderoso-obs` |
 | `OBS_VIDEOS` | grabaciones | carpeta de videos de XDG `/El poderoso OBS` |
 | `OBS_PYTHON` | intérprete a usar | `.dev/env/bin/python` si existe; si no, `python3` |
+| `OS_PANEL` | con `1`, `http://127.0.0.1:8801` (y nadie más) puede mostrar la consola en un `iframe` | bloqueado |
+| `OS_CODIFICADOR` | codificador que se prueba primero: `vah264enc`, `vah264lpenc` o `x264enc` | ese orden |
+| `OS_X264_PRESET` | de `ultrafast` a `medium` | `veryfast` |
+| `OS_BITRATE_KBPS` | calidad inicial, de 1000 a 20000; lo que la persona guarde manda después. Solo se usa si `OS_ANCHO`, `OS_ALTO` y `OS_FPS` no bajan de 1080p30 | 6000 |
 
-- `GET http://127.0.0.1:8800/salud` responde 200 cuando el mezclador produce imagen y 503 si se detuvo.
+- **El programa arranca siempre en 1080p30.** `OS_ANCHO`, `OS_ALTO` y `OS_FPS` no lo cambian: si son menores, queda un aviso en el registro. Solo `--baja` (pruebas) reduce el tamaño.
+- `GET http://127.0.0.1:8800/salud` responde 200 cuando el mezclador produce imagen y 503 si se detuvo. En ambos casos trae `transmitiendo` y `grabando`, `true` o `false`. `transmitiendo` sigue en `true` mientras reconecta después de un corte.
+- El `iframe` debe usar `http://127.0.0.1:8800/`, no `localhost`. Las órdenes, el estado y el WebSocket solo se aceptan desde la propia consola.
 - Se detiene con SIGTERM: cierra la grabación y la pasa a MP4 antes de salir. En systemd usa `TimeoutStopSec=180`.
 - Imprime `LISTO http://127.0.0.1:8800/` en la salida estándar al estar listo.
 - Escucha SRT en UDP 9001 a 9004 en todas las interfaces (`--host-srt 127.0.0.1` lo limita). La consola solo escucha en 127.0.0.1.
@@ -27,7 +33,7 @@ El motor es el mismo que en macOS. Lo propio de cada sistema está en `poderoso/
 
 ## Dependencias de Debian
 
-Se necesita **GStreamer 1.28** (`start-time-selection`, `appsrc` con descarte y correcciones de SRT). Al 29-12-2026 está en sid (1.28.10); trixie trae 1.26, versión con la que **no se ha probado**.
+Se desarrolla con **GStreamer 1.28**. Con la 1.26.2 de Debian 13 pasaron las dos pruebas de integración, hechas por el proyecto "OS"; con ella no se han probado VA-API ni una hora seguida.
 
 ```sh
 apt install python3 python3-gi python3-gst-1.0 python3-numpy python3-pil python3-lz4 \

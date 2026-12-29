@@ -82,6 +82,7 @@ class Motor:
         self.cfg = cfg or Config()
         self.plataforma = actual
         self.baja = baja
+        # Siempre 1080p30 al arrancar; --baja es solo para pruebas
         self.W, self.H, self.fps = (960, 540, 30) if baja else (1920, 1080, 30)
         self.VW, self.VH = (360, 640) if baja else (720, 1280)
         self.mini = (480, 270)
@@ -680,6 +681,10 @@ class Motor:
                            capture_output=True, text=True, timeout=400, stdin=subprocess.DEVNULL, env=actual.entorno_hijo(),
                            cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         return {"texto": r.stdout.strip() or "No se pudo completar el diagnóstico"}
+
+    def transmitiendo(self):
+        """Al aire en algún destino, o reconectando después de haber estado al aire."""
+        return any(t.estado == "transmitiendo" or t.cortes > 0 for t in list(self.transmisiones.values()))
 
     # ---- estado para la interfaz
     def medidores(self):

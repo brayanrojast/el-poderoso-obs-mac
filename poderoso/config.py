@@ -83,10 +83,13 @@ class Config:
     def _inicial(self):
         """La edición Colombia trae sus textos; su chat, relojes y tarjetas se limpian si pasaron más de 3 horas."""
         self.edicion = os.environ.get("PODEROSO_EDICION", "clasica")
-        if self.edicion != "colombia":
-            return INICIAL
-        from .colombia import ESTADO
         d = copy.deepcopy(INICIAL)
+        kbps = actual.perfil().get("kbps")
+        if kbps:
+            d["kbps"].update(h=kbps, v=max(1000, kbps * 2 // 3))
+        if self.edicion != "colombia":
+            return d
+        from .colombia import ESTADO
         d["co"] = dict(ESTADO)
         for i, n in enumerate(("General", "Cerca")):
             d["camaras"][i]["nombre"] = n

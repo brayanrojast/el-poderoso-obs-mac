@@ -114,7 +114,8 @@ def codificador_disponible():
 def _codificador():
     """Primer codificador H.264 que de verdad funciona en este equipo."""
     from .plataforma import actual
-    for n in actual.CODIFICADORES:
+    pedido = actual.perfil().get("codificador")   # se prueba igual: si falla, siguen los demás
+    for n in sorted(actual.CODIFICADORES, key=lambda n: n != pedido):
         if not existe(n):
             continue
         p = crear(f"videotestsrc num-buffers=8 ! {video_caps(640, 360, 30)} ! {desc_codificador(n, 1500, 30)} ! fakesink")
@@ -138,7 +139,8 @@ def desc_codificador(nombre, kbps, fps):
                 f"max-keyframe-interval={gop} max-keyframe-interval-duration={2 * SEG}")
     if nombre.startswith("va"):
         return f"{nombre} name=enc bitrate={kbps} key-int-max={gop} b-frames=0 rate-control=cbr"
-    return (f"x264enc name=enc tune=zerolatency speed-preset=veryfast bitrate={kbps} "
+    from .plataforma import actual
+    return (f"x264enc name=enc tune=zerolatency speed-preset={actual.perfil().get('preset', 'veryfast')} bitrate={kbps} "
             f"key-int-max={gop} bframes=0 threads=0 vbv-buf-capacity=1000")
 
 
