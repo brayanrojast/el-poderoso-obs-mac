@@ -3,7 +3,7 @@ import os
 import tempfile
 import time
 
-from . import VERSION
+from . import VERSION, mezcla
 from .gst import SEG, Gst, codificador_disponible, crear, desc_codificador, error_de, existe, funciona, video_caps
 from .plataforma import actual
 from .plataforma.comun import nombre_app
@@ -85,5 +85,6 @@ def informe(rapido=False):
     faltan = [x for x in ("srtsrc", "rtmp2sink", "avenc_aac", "x264enc", "compositor", "audiomixer", "rglimiter", "mp4mux",
                           "matroskamux", "flvmux", "jpegenc", "tsdemux") if not existe(x)]
     L += ["", "Componentes: " + ("completos" if not faltan else "FALTAN " + ", ".join(faltan))]
+    L.append("Mezcla de gráficas: " + (f"nativa{' con AVX2' if mezcla.AVX2 else ''}" if mezcla.NATIVA else "LENTA, falta la parte compilada"))
     L.append("Conexión segura: " + _tls())
     return "\n".join(L)

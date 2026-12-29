@@ -18,7 +18,7 @@ A="/Applications/$NOMBRE.app"; X="$A/Contents/MacOS/ElPoderosoOBS"
 M=$(L 120 hdiutil attach -nobrowse "$DMG" | awk -F'\t' '/Volumes/{print $NF}'); rm -rf "$A"; cp -R "$M/$NOMBRE.app" /Applications/; L 60 hdiutil detach "$M" >/dev/null
 export OBS_DATOS="$RUNNER_TEMP/datos$SRT" OBS_VIDEOS="$RUNNER_TEMP/videos$SRT"
 echo "== Diagnóstico"; OBS_DEPURAR=100 L 210 "$X" --diagnostico --baja 2>&1 | tee "$RUNNER_TEMP/diag.txt"
-grep -q "Componentes: completos" "$RUNNER_TEMP/diag.txt"; grep -q "Conexión segura: funciona" "$RUNNER_TEMP/diag.txt"
+grep -q "Componentes: completos" "$RUNNER_TEMP/diag.txt"; grep -q "Mezcla de gráficas: nativa" "$RUNNER_TEMP/diag.txt"; grep -q "Conexión segura: funciona" "$RUNNER_TEMP/diag.txt"
 echo "== Demo en la app con ventana"
 L 60 open -n "$A" --stderr "$RUNNER_TEMP/motor$SRT.txt" --env OBS_DEPURAR=75 --env OBS_DATOS="$OBS_DATOS" --env OBS_VIDEOS="$OBS_VIDEOS" --args --demo --camaras-demo 1,2 --baja --puerto 8800 --host-srt 127.0.0.1
 B=http://127.0.0.1:8800; bien=0
