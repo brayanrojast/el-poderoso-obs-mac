@@ -1,6 +1,7 @@
 """Una cámara = un pipeline SRT propio. Si falla, solo se reconstruye este."""
 import collections
 import logging
+import re
 import threading
 import time
 
@@ -161,8 +162,9 @@ class Camara(threading.Thread):
         m = self.motor
         if tipo.startswith("video/x-raw"):
             clase = "video"
-            s = caps.get_structure(0)
-            self.formato = f"{s.get_value('width')}×{s.get_value('height')}"
+            # Del texto y no de get_structure(): en GStreamer 1.26 (Debian 13) ese objeto no trae get_value.
+            medidas = [re.search(rf"\b{k}=\(int\)(\d+)", tipo) for k in ("width", "height")]
+            self.formato = "×".join(x.group(1) for x in medidas) if all(medidas) else ""
             desc = (f"queue max-size-buffers=4 max-size-bytes=0 ! videorate drop-only=true max-rate={m.fps + 1} "
                     f"! videoconvertscale n-threads=2 add-borders=true ! {video_caps(m.W, m.H)} ! tee name=t "
                     "t. ! queue max-size-buffers=3 max-size-bytes=0 ! appsink name=v sync=false async=false max-buffers=4 "
