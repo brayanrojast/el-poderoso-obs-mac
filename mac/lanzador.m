@@ -6,7 +6,7 @@
 #include <signal.h>
 #include <unistd.h>
 
-static NSString *const kReleases = @"https://github.com/brayanrojast/el-poderoso-obs/releases";
+static NSString *const kReleases = @"https://github.com/brayanrojast/el-poderoso-obs-mac/releases";
 
 @interface App : NSObject <NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler>
 @property(strong) NSWindow *ventana;
