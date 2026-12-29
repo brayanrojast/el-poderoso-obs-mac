@@ -1,0 +1,45 @@
+import re
+import socket
+import subprocess
+
+
+def ejecutar(*cmd, espera=15):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=espera).stdout
+    except Exception:
+        return ""
+
+
+def ip_principal():
+    """IP de la interfaz con la ruta por defecto (un connect UDP no envía nada)."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("192.0.2.1", 9))
+        return s.getsockname()[0]
+    except OSError:
+        return None
+    finally:
+        s.close()
+
+
+def ordenar_ips(texto, patron):
+    todas = [ip for ip in re.findall(patron, texto) if not ip.startswith(("127.", "169.254."))]
+    p = ip_principal()
+    if p and not p.startswith("127."):
+        todas = [p] + [i for i in todas if i != p]
+    return list(dict.fromkeys(todas))
+
+
+def dispositivos_gst():
+    """Micrófonos e interfaces que ve GStreamer: [(id, nombre, elemento)]."""
+    from ..gst import Gst
+    mon = Gst.DeviceMonitor.new()
+    mon.add_filter("Audio/Source", None)
+    salida = []
+    try:
+        mon.start()
+        for d in mon.get_devices() or []:
+            salida.append((d.get_display_name(), d))
+    finally:
+        mon.stop()
+    return salida

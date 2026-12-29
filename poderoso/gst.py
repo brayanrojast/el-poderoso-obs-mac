@@ -1,0 +1,141 @@
+"""Base común de GStreamer: reloj y base_time compartidos por todos los pipelines."""
+import functools
+import logging
+
+import gi
+
+gi.require_version("Gst", "1.0")
+gi.require_version("GstApp", "1.0")
+gi.require_version("GstVideo", "1.0")
+from gi.repository import Gst, GstApp, GstVideo  # noqa: E402,F401
+
+Gst.init(None)
+log = logging.getLogger("poderoso")
+MS = Gst.MSECOND
+SEG = Gst.SECOND
+RELOJ = Gst.SystemClock.obtain()
+BASE = RELOJ.get_time()
+
+
+def ahora():
+    """Tiempo común de toda la app, en nanosegundos."""
+    return RELOJ.get_time() - BASE
+
+
+def crear(desc):
+    p = Gst.parse_launch(desc)
+    if not isinstance(p, Gst.Pipeline):
+        t = Gst.Pipeline.new(None)
+        t.add(p)
+        p = t
+    p.use_clock(RELOJ)
+    p.set_start_time(Gst.CLOCK_TIME_NONE)
+    p.set_base_time(BASE)
+    return p
+
+
+def existe(nombre):
+    return Gst.ElementFactory.find(nombre) is not None
+
+
+def al_recibir(sink, funcion):
+    """Conecta un appsink. funcion(sample, buffer, tiempo_comun)."""
+    def _nuevo(s):
+        m = s.emit("pull-sample")
+        if m is None:
+            return Gst.FlowReturn.EOS
+        b = m.get_buffer()
+        try:
+            t = b.pts
+            if t == Gst.CLOCK_TIME_NONE:
+                return Gst.FlowReturn.OK
+            r = m.get_segment().to_running_time(Gst.Format.TIME, t)
+            if r != Gst.CLOCK_TIME_NONE:
+                funcion(m, b, r)
+        except Exception:
+            log.exception("Error procesando datos de %s", s.get_name())
+        return Gst.FlowReturn.OK
+    sink.set_property("emit-signals", True)
+    sink.connect("new-sample", _nuevo)
+
+
+def error_de(msg):
+    """Texto del error de un mensaje del bus (sin rutas ni direcciones de red)."""
+    e, _ = msg.parse_error()
+    return e.message
+
+
+def video_caps(w, h, fps=None):
+    c = f"video/x-raw,format=NV12,width={w},height={h},pixel-aspect-ratio=1/1,colorimetry=bt709"
+    return c + (f",framerate={fps}/1" if fps else "")
+
+
+AUDIO_CAPS = "audio/x-raw,format=F32LE,rate=48000,channels=2,layout=interleaved"
+
+
+class Entrada:
+    """Un appsrc de otro pipeline al que se le empujan buffers con un desfase propio.
+
+    El desfase se aplica en el pad (no en el buffer) para no copiar imágenes.
+    """
+
+    def __init__(self, appsrc):
+        self.src = appsrc
+        self.pad = appsrc.get_static_pad("src")
+        self.caps = None
+        self.desfase = None
+
+    def empujar(self, muestra, buffer, tiempo, desfase=0):
+        """`tiempo` es el tiempo común del buffer; saldrá en tiempo + desfase."""
+        caps = muestra.get_caps() if muestra is not None else None
+        if caps is not None and (self.caps is None or not caps.is_equal(self.caps)):
+            self.caps = caps
+            self.src.set_property("caps", caps)
+        total = int(tiempo + desfase) - int(buffer.pts)
+        if self.desfase is None or abs(total - self.desfase) > MS // 2:
+            self.desfase = total
+            self.pad.set_offset(total)
+        return self.src.emit("push-buffer", buffer)
+
+
+@functools.lru_cache(maxsize=None)
+def codificador_disponible():
+    """Primer codificador H.264 que de verdad funciona en este equipo."""
+    from .plataforma import actual
+    for n in actual.CODIFICADORES:
+        if not existe(n):
+            continue
+        p = crear(f"videotestsrc num-buffers=8 ! {video_caps(640, 360, 30)} ! {desc_codificador(n, 1500, 30)} ! fakesink")
+        try:
+            p.set_state(Gst.State.PLAYING)
+            m = p.get_bus().timed_pop_filtered(8 * SEG, Gst.MessageType.ERROR | Gst.MessageType.EOS)
+            if m is not None and m.type == Gst.MessageType.EOS:
+                log.info("Codificador H.264: %s", n)
+                return n
+            log.warning("%s no funciona aquí: %s", n, error_de(m) if m else "no respondió")
+        finally:
+            p.set_state(Gst.State.NULL)
+    raise RuntimeError("No hay codificador H.264 disponible")
+
+
+def desc_codificador(nombre, kbps, fps):
+    """Tiempo real, sin reordenar cuadros y cuadro clave cada 2 segundos."""
+    gop = fps * 2
+    if nombre.startswith("vtenc"):
+        return (f"{nombre} name=enc realtime=true allow-frame-reordering=false bitrate={kbps} "
+                f"max-keyframe-interval={gop} max-keyframe-interval-duration={2 * SEG}")
+    if nombre.startswith("va"):
+        return f"{nombre} name=enc bitrate={kbps} key-int-max={gop} b-frames=0 rate-control=cbr"
+    return (f"x264enc name=enc tune=zerolatency speed-preset=veryfast bitrate={kbps} "
+            f"key-int-max={gop} bframes=0 threads=0 vbv-buf-capacity=1000")
+
+
+def preparar_decodificadores():
+    """Sube la prioridad de los decodificadores por hardware para decodebin."""
+    from .plataforma import actual
+    reg = Gst.Registry.get()
+    n = len(actual.DECODIFICADORES)
+    for i, nombre in enumerate(actual.DECODIFICADORES):
+        f = reg.lookup_feature(nombre)
+        if f:
+            f.set_rank(Gst.Rank.PRIMARY + 100 + n - i)

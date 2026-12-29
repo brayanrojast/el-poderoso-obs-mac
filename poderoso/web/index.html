@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>El poderoso OBS</title>
+<link rel="stylesheet" href="/estilo.css">
+<link rel="icon" href="/icono.svg">
+</head>
+<body>
+<header>
+  <h1>El poderoso OBS</h1>
+  <div id="estado" aria-live="off"></div>
+  <nav>
+    <button class="plano" data-panel="iphones">Conectar iPhones</button>
+    <button class="plano" data-panel="latencia">Latencia</button>
+    <button class="plano" data-panel="demo" id="b-demo">Demo</button>
+    <button class="plano" data-panel="ajustes">Ajustes</button>
+  </nav>
+</header>
+
+<main>
+  <section id="monitores">
+    <figure class="mon previo"><canvas id="previo" width="960" height="540"></canvas><figcaption>Previo <b id="t-previo"></b></figcaption></figure>
+    <figure class="mon programa"><canvas id="programa" width="640" height="360"></canvas><figcaption>Programa <b id="t-programa"></b></figcaption></figure>
+    <figure class="mon vertical"><canvas id="vertical" width="270" height="480"></canvas><figcaption>Vertical</figcaption></figure>
+  </section>
+
+  <section id="camaras" aria-label="Cámaras"></section>
+
+  <section id="mesa">
+    <div class="bloque escenas">
+      <h2>Escena</h2>
+      <div id="escenas"></div>
+    </div>
+    <div class="bloque botonera">
+      <h2>Cámara a previo</h2>
+      <div id="teclas"></div>
+    </div>
+    <div class="bloque paso">
+      <h2>Pasar al aire</h2>
+      <div class="pasos">
+        <button id="corte" class="tecla ancha">Corte<small>Espacio</small></button>
+        <button id="fundido" class="tecla ancha">Fundido<small>Enter</small></button>
+      </div>
+      <label class="fila">Duración <input id="dur" type="range" min="100" max="2000" step="100"><output id="dur-t"></output></label>
+    </div>
+  </section>
+
+  <section id="audio" class="bloque" aria-label="Audio">
+    <div class="titulo"><h2>Audio</h2><button class="plano" id="sincronizar">Igualar cámaras por sonido</button></div>
+    <div id="canales"></div>
+  </section>
+</main>
+
+<aside>
+  <section class="bloque" id="salidas">
+    <div class="titulo"><h2>Al aire y grabación</h2><button class="plano" id="nuevo-destino">Agregar destino</button></div>
+    <button id="grabar" class="tecla larga"></button>
+    <div id="destinos"></div>
+  </section>
+  <section class="bloque" id="graficas">
+    <div class="titulo"><h2>Gráficas</h2>
+      <div class="pestanas" role="tablist"><button data-f="h">Horizontal</button><button data-f="v">Vertical</button></div></div>
+    <div id="g-lista"></div>
+  </section>
+</aside>
+
+<dialog id="dialogo"><div class="caja"><div class="titulo"><h2 id="d-titulo"></h2><button class="plano" id="d-cerrar">Cerrar</button></div><div id="d-cuerpo"></div></div></dialog>
+<div id="patron" hidden></div>
+<div id="avisos" aria-live="polite"></div>
+<div id="sin-motor" hidden>Se perdió la conexión con el motor. Reintentando…</div>
+<script src="/app.js"></script>
+</body>
+</html>

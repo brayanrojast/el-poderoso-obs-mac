@@ -1,0 +1,11 @@
+.dev/
+build/
+dist/
+tmp/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.mkv
+*.mp4
+*.dmg
+claves.json

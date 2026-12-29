@@ -1,0 +1,70 @@
+"""Mide decodificación y codificación en este equipo y arma un texto para compartir."""
+import os
+import tempfile
+import time
+
+from . import VERSION
+from .gst import SEG, Gst, codificador_disponible, crear, desc_codificador, error_de, existe, video_caps
+from .plataforma import actual
+
+
+def _cronometrar(desc, cuadros):
+    p = None
+    try:
+        p = crear(desc)
+        t = time.monotonic()
+        p.set_state(Gst.State.PLAYING)
+        m = p.get_bus().timed_pop_filtered(60 * SEG, Gst.MessageType.EOS | Gst.MessageType.ERROR)
+        dt = time.monotonic() - t
+        if m is None:
+            return None, "no terminó en 60 s"
+        if m.type == Gst.MessageType.ERROR:
+            return None, error_de(m)
+        return cuadros / dt, ""
+    except Exception as e:
+        return None, str(e)
+    finally:
+        if p:
+            p.set_state(Gst.State.NULL)
+
+
+def informe(rapido=False):
+    W, H = (640, 360) if rapido else (1920, 1080)
+    n = 90 if rapido else 300
+    L = [f"El poderoso OBS {VERSION} · diagnóstico", *actual.info_equipo(), Gst.version_string(),
+         f"Codificador elegido: {codificador_disponible()}", f"Prueba: {n} cuadros a {W}x{H}", ""]
+    with tempfile.TemporaryDirectory() as d:
+        muestra = os.path.join(d, "m.h264")
+        # Primero una muestra por software, para medir la decodificación aparte
+        _, e = _cronometrar(f"videotestsrc num-buffers={n} pattern=smpte ! {video_caps(W, H, 30)} ! "
+                            f"{desc_codificador('x264enc', 6000, 30).replace('veryfast', 'ultrafast')} ! h264parse ! "
+                            f"video/x-h264,stream-format=byte-stream ! filesink location={muestra}", n)
+        if e:
+            L.append("Muestra x264: " + e)
+        gpu0 = actual.uso_gpu()
+        gpu1 = []
+        for nombre in dict.fromkeys(["vtdec_hw"] * (actual.NOMBRE == "macOS") + actual.DECODIFICADORES + ["avdec_h264"]):
+            if not existe(nombre):
+                L.append(f"Decodificar  {nombre}: no disponible")
+                continue
+            v, e = _cronometrar(f"filesrc location={muestra} ! h264parse ! {nombre} ! videoconvert ! "
+                                "video/x-raw,format=NV12 ! fakesink sync=false async=false", n)
+            L.append(f"Decodificar  {nombre}: " + (f"{v:.0f} cuadros/s ({v / 30:.1f} cámaras a 30)" if v else "falló: " + e))
+        for nombre in dict.fromkeys(actual.CODIFICADORES + ["x264enc"]):
+            if not existe(nombre):
+                L.append(f"Codificar    {nombre}: no disponible")
+                continue
+            v, e = _cronometrar(f"videotestsrc num-buffers={n} pattern=smpte ! {video_caps(W, H, 30)} ! "
+                                f"{desc_codificador(nombre, 6000, 30)} ! h264parse ! fakesink sync=false async=false", n)
+            L.append(f"Codificar    {nombre}: " + (f"{v:.0f} cuadros/s ({v / 30:.1f} salidas a 30)" if v else "falló: " + e))
+            gpu1 = actual.uso_gpu() or gpu1
+    if gpu0:
+        L += ["", "Uso de cada chip según macOS (en reposo > justo después de codificar):"]
+        for a in gpu0:
+            b = next((x for x in gpu1 if x[0] == a[0]), a)
+            L.append(f"  {a[0]}: {a[1]} % > {b[1]} %  {b[2] or ''}")
+        L.append("Es solo un indicio: VideoToolbox elige el chip y no informa cuál usó.")
+    faltan = [x for x in ("srtsrc", "rtmp2sink", "avenc_aac", "x264enc", "compositor", "audiomixer", "rglimiter", "mp4mux",
+                          "matroskamux", "flvmux", "jpegenc", "tsdemux") if not existe(x)]
+    L += ["", "Componentes: " + ("completos" if not faltan else "FALTAN " + ", ".join(faltan))]
+    return "\n".join(L)
