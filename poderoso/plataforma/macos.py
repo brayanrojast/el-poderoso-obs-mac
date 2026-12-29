@@ -63,6 +63,12 @@ def abrir_carpeta(ruta):
     subprocess.Popen(["/usr/bin/open", ruta], **SIN_COPIA)
 
 
+def velocidad():
+    """Porcentaje de velocidad que macOS le deja al procesador; baja de 100 cuando se calienta. None si no lo dice."""
+    m = re.search(r"CPU_Speed_Limit\s*=\s*(\d+)", ejecutar("/usr/bin/pmset", "-g", "therm", espera=2))
+    return int(m.group(1)) if m else None
+
+
 def uso_gpu():
     """Porcentaje de uso por chip según el sistema (indicio, no prueba)."""
     t = ejecutar("/usr/sbin/ioreg", "-r", "-w0", "-d1", "-c", "IOAccelerator")

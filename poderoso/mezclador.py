@@ -148,6 +148,7 @@ class Mezclador(threading.Thread):
         self.t_cuadro = time.monotonic()
         self.reinicios = 0
         self.saltados = 0
+        self.tarde = 0         # el mayor atraso (ms) desde la última revisión del motor
         self.fondos = {}       # (formato, juego) -> imagen fija
         self.videos = {}       # juego -> Reproductor
         self.tibio = None      # Reproductor de la escena en previo, listo para arrancar
@@ -278,6 +279,8 @@ class Mezclador(threading.Thread):
                 self.t_cuadro = time.monotonic()
             # Si el equipo no alcanza, se saltan cuadros: acumular atraso separaría la imagen del sonido
             tarde = ahora() - t - self.LATENCIA * MS
+            if clave == "h":
+                self.tarde = max(self.tarde, tarde // MS)
             if tarde > self.TARDE * MS:
                 self.saltados += 1
                 pad.push_event(Gst.Event.new_qos(Gst.QOSType.UNDERFLOW, 1.0, tarde // 2, t))

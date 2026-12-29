@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 
 from .plataforma import actual as _plataforma
 
@@ -107,6 +108,22 @@ class Entrada:
             self.desfase = total
             self.pad.set_offset(total)
         return self.src.emit("push-buffer", buffer)
+
+
+class Ritmo:
+    """Deja pasar como mucho `por_segundo()` imágenes por segundo de reloj, no de video: si llegan varias atrasadas de golpe, no se ven corriendo."""
+
+    def __init__(self, por_segundo):
+        self.por_segundo = por_segundo
+        self.proximo = 0.0
+
+    def toca(self):
+        t = time.monotonic()
+        if t < self.proximo - 0.008:
+            return False
+        paso = 1 / self.por_segundo()
+        self.proximo = self.proximo + paso if t - self.proximo < paso else t + paso
+        return True
 
 
 _candado = threading.Lock()

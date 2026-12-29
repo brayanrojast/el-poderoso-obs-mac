@@ -24,36 +24,47 @@ EDICION = os.path.join(os.path.dirname(WEB), "ediciones", "colombia")
 
 
 class Cliente:
-    """Una pestaña abierta. Si va lenta, se salta imágenes; nunca frena al motor."""
+    """Una pestaña abierta. Solo se le manda lo más nuevo, y cuando avisa que ya dibujó lo anterior.
+
+    Sin ese aviso, una ventana lenta acumula imágenes viejas y después las pasa todas en cámara rápida."""
+    PACIENCIA = 3   # segundos sin aviso para volver a intentar
 
     def __init__(self, sock):
         self.sock = sock
         self.cond = threading.Condition()
-        self.textos, self.imagenes = [], {}
+        self.textos, self.imagenes = {}, {}
+        self.libre = True
         self.vivo = True
 
-    def texto(self, t):
+    def texto(self, clase, t):
+        """Cada texto trae el estado completo de su clase: el nuevo reemplaza al que no alcanzó a salir."""
         with self.cond:
-            if len(self.textos) < 40:
-                self.textos.append(t)
-                self.cond.notify()
+            self.textos[clase] = t
+            self.cond.notify()
 
     def imagen(self, ident, datos):
         with self.cond:
             self.imagenes[ident] = datos
             self.cond.notify()
 
+    def listo(self):
+        with self.cond:
+            self.libre = True
+            self.cond.notify()
+
     def enviar(self):
         try:
             while self.vivo:
                 with self.cond:
-                    while self.vivo and not self.textos and not self.imagenes:
-                        self.cond.wait(5)
-                    tx, self.textos = self.textos, []
+                    self.cond.wait_for(lambda: self.libre or not self.vivo, self.PACIENCIA)
+                    if not self.cond.wait_for(lambda: self.textos or self.imagenes or not self.vivo, 5) or not self.vivo:
+                        continue
+                    tx, self.textos = self.textos, {}
                     im, self.imagenes = self.imagenes, {}
-                b = b"".join([_marco(1, t.encode()) for t in tx] + [_marco(2, bytes([i]) + d) for i, d in im.items()])
-                if b:
-                    self.sock.sendall(b)
+                    self.libre = False
+                # La página contesta a la marca de fin cuando terminó de dibujar
+                self.sock.sendall(b"".join([_marco(1, t.encode()) for t in tx.values()] + [_marco(2, bytes([i]) + d) for i, d in im.items()]
+                                           + [_marco(1, b'{"t":"fin"}')]))
         except OSError:
             pass
         self.vivo = False
@@ -111,9 +122,9 @@ class Servidor(ThreadingHTTPServer):
                 log.exception("Estado")
                 continue
             for c in cl:
-                c.texto(t)
+                c.texto("m", t)
                 if e:
-                    c.texto(e)
+                    c.texto("e", e)
 
     def handle_error(self, request, client_address):
         pass
@@ -262,7 +273,7 @@ class Manejador(BaseHTTPRequestHandler):
         c = Cliente(self.connection)
         with self.server.candado:
             self.server.clientes = self.server.clientes + [c]
-        c.texto(json.dumps({"t": "e", **self.server.motor.estado()}, ensure_ascii=False))
+        c.texto("e", json.dumps({"t": "e", **self.server.motor.estado()}, ensure_ascii=False))
         threading.Thread(target=c.enviar, daemon=True).start()
         try:
             while c.vivo:
@@ -279,6 +290,7 @@ class Manejador(BaseHTTPRequestHandler):
                 self.rfile.read(4 + n)
                 if a[0] & 15 == 8:
                     break
+                c.listo()
         except OSError:
             pass
         finally:

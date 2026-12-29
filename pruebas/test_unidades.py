@@ -358,3 +358,74 @@ def test_un_cuadro_rezagado_no_pierde_la_escena_pedida():
     recibir(None, None, 0)
     assert z.imagenes["h"].pendiente is not None
     z._empujar_fondo("h", 0, b"")                   # tampoco falla
+
+
+def test_la_ventana_lenta_no_acumula_imagenes():
+    """Si la página no ha dibujado lo anterior, lo viejo se reemplaza: nunca pasa después en cámara rápida."""
+    import threading
+    import time
+
+    from poderoso.web import Cliente
+
+    class Enchufe:
+        def __init__(self):
+            self.envios = []
+
+        def sendall(self, b):
+            self.envios.append(b)
+    s = Enchufe()
+    c = Cliente(s)
+    h = threading.Thread(target=c.enviar, daemon=True)
+    h.start()
+    c.imagen(5, b"primera")
+    time.sleep(.1)
+    for i in range(60):
+        c.imagen(5, b"foto%02d" % i)
+        c.texto("m", '{"n":%d}' % i)
+    time.sleep(.1)
+    assert len(s.envios) == 1 and b"primera" in s.envios[0]
+    c.listo()
+    time.sleep(.1)
+    assert len(s.envios) == 2 and b"foto59" in s.envios[1] and b"foto58" not in s.envios[1] and b'"n":59' in s.envios[1]
+    c.vivo = False
+    c.listo()
+    h.join(6)
+    assert not h.is_alive()
+
+
+def test_ritmo_por_reloj(monkeypatch):
+    from poderoso import gst
+    t = [100.0]
+    monkeypatch.setattr(gst.time, "monotonic", lambda: t[0])
+    r = gst.Ritmo(lambda: 15)
+    n = 0
+    for _ in range(300):    # 10 s a 30 por segundo
+        n += r.toca()
+        t[0] += 1 / 30
+    assert 145 <= n <= 152
+    t[0] += 3
+    assert sum(r.toca() for _ in range(90)) == 1   # tres segundos atrasados que llegan de golpe
+
+
+def test_desahogo_baja_rapido_y_sube_despacio():
+    from poderoso.motor import Desahogo
+    d = Desahogo()
+    assert d.revisar(100, 40, 0, None) == 0
+    assert d.revisar(101, 300, 0, None) == 1
+    assert d.revisar(101.1, 300, 0, None) == 1
+    assert d.revisar(104, 20, 3, None) == 2
+    assert d.revisar(110, 20, 0, None) == 2
+    assert d.revisar(115, 20, 0, None) == 1
+    assert d.revisar(120, 20, 0, None) == 1
+    assert d.revisar(126, 20, 0, 100) == 0
+    assert d.revisar(127, 20, 0, 60) == 1          # caliente, aunque todavía no se atrase
+    assert d.revisar(200, 20, 0, 60) == 1
+    assert d.revisar(211, 20, 0, 100) == 0
+
+
+def test_velocidad_del_procesador_en_mac(monkeypatch):
+    from poderoso.plataforma import macos
+    monkeypatch.setattr(macos, "ejecutar", lambda *a, **k: "Note: No thermal warning level has been recorded\nCPU Power notify\n\tCPU_Scheduler_Limit \t= 100\n\tCPU_Speed_Limit \t= 73\n")
+    assert macos.velocidad() == 73
+    monkeypatch.setattr(macos, "ejecutar", lambda *a, **k: "")
+    assert macos.velocidad() is None

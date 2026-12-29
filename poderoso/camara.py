@@ -7,7 +7,7 @@ import time
 
 import numpy as np
 
-from .gst import AUDIO_CAPS, MS, SEG, Gst, ahora, al_recibir, crear, error_de, video_caps
+from .gst import AUDIO_CAPS, MS, SEG, Gst, Ritmo, ahora, al_recibir, crear, error_de, video_caps
 
 log = logging.getLogger("poderoso")
 SIN_SENAL = 1.0      # segundos sin video para declarar la cámara caída
@@ -178,12 +178,15 @@ class Camara(threading.Thread):
             desc = (f"queue max-size-buffers=4 max-size-bytes=0 ! videorate drop-only=true max-rate={m.fps + 1} "
                     f"! videoconvertscale n-threads=2 add-borders=true ! {video_caps(m.W, m.H)} ! tee name=t "
                     "t. ! queue max-size-buffers=3 max-size-bytes=0 ! appsink name=v sync=false async=false max-buffers=4 "
-                    "t. ! queue max-size-buffers=1 leaky=downstream ! valve name=llave ! videorate drop-only=true max-rate=15 "
+                    "t. ! queue max-size-buffers=1 leaky=downstream ! valve name=llave "
                     f"! videoscale ! video/x-raw,width={m.mini[0]},height={m.mini[1]} ! videoconvert ! video/x-raw,format=I420 "
                     "! jpegenc quality=72 ! appsink name=j sync=false async=false max-buffers=1 drop=true")
             b = Gst.parse_bin_from_description(desc, True)
             al_recibir(b.get_by_name("v"), self._video)
             al_recibir(b.get_by_name("j"), self._mini)
+            ritmo = Ritmo(m.ritmo_vista)
+            b.get_by_name("llave").get_static_pad("src").add_probe(
+                Gst.PadProbeType.BUFFER, lambda *a: Gst.PadProbeReturn.OK if ritmo.toca() else Gst.PadProbeReturn.DROP)
         elif tipo.startswith("audio/x-raw"):
             clase = "audio"
             b = Gst.parse_bin_from_description(

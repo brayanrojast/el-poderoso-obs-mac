@@ -36,17 +36,20 @@ function conectar() {
   ws.binaryType = 'arraybuffer'
   ws.onopen = () => { $('#sin-motor').hidden = true }
   ws.onclose = () => { $('#sin-motor').hidden = false; setTimeout(conectar, 1000) }
-  ws.onmessage = async (m) => {
-    if (typeof m.data !== 'string') {
-      const id = new Uint8Array(m.data, 0, 1)[0]
-      try {
-        const b = await createImageBitmap(new Blob([new Uint8Array(m.data, 1)], { type: 'image/jpeg' }))
-        imagenes[id]?.close?.(); imagenes[id] = b
-        pintar(id)
-      } catch { }
-      return
-    }
+  let dibujos = []
+  const dibujar = async datos => {
+    const id = new Uint8Array(datos, 0, 1)[0]
+    try {
+      const b = await createImageBitmap(new Blob([new Uint8Array(datos, 1)], { type: 'image/jpeg' }))
+      imagenes[id]?.close?.(); imagenes[id] = b
+      pintar(id)
+    } catch { }
+  }
+  ws.onmessage = (m) => {
+    if (typeof m.data !== 'string') { dibujos.push(dibujar(m.data)); return }
     const d = JSON.parse(m.data)
+    // El motor no manda nada más hasta saber que esto ya se dibujó: así nunca hay imágenes viejas en fila
+    if (d.t === 'fin') { Promise.all(dibujos).then(() => ws.readyState === 1 && ws.send('ya')); dibujos = []; return }
     if (d.t === 'm') { medidas = d; return }
     const primero = !E
     E = d
@@ -116,16 +119,20 @@ function armar() {
 
 /* ---------- medidores de aguja ---------- */
 const pos = {}
-function agujas() {
+let agujaAntes = 0
+function agujas(t = 0) {
+  requestAnimationFrame(agujas)
+  const cada = E.sistema.vista ? 90 : 33                             // las medidas llegan 15 veces por segundo
+  if (t - agujaAntes < cada - 4) return
+  const k = 1 - Math.pow(.75, Math.min(200, t - agujaAntes) / 16.7); agujaAntes = t
   for (const el of $$('.canal')) {
     const id = el.dataset.canal
     const [pico, rms] = id === 'mic' ? medidas.mic : id === 'm' ? medidas.m : medidas.c[id - 1]
     const db = 20 * Math.log10(Math.max(1e-4, rms)) + 14            // 0 VU = -14 dBFS
     const meta = Math.max(0, Math.min(1, db <= -20 ? (db + 40) / 20 * .1 : db <= 0 ? .1 + Math.pow((db + 20) / 20, 1.6) * .62 : .72 + db / 6 * .28))
-    pos[id] = (pos[id] ?? 0) + (meta - (pos[id] ?? 0)) * .25
+    pos[id] = (pos[id] ?? 0) + (meta - (pos[id] ?? 0)) * k
     dibujarAguja($('.aguja', el), pos[id], pico > .97)
   }
-  requestAnimationFrame(agujas)
 }
 function dibujarAguja(c, v, tope) {
   const x = c.getContext('2d'), W = c.width, H = c.height, cx = W / 2, cy = H * 1.42, R = H * 1.13
@@ -156,7 +163,7 @@ function refrescar() {
   for (const a of E.avisos) if (a.id > avisoVisto) { avisoVisto = a.id; avisar(a.texto, a.nivel) }
   const s = E.sistema, bit = E.destinos.reduce((t, d) => t + (d.tx?.kbps || 0), 0)
   $('#estado').innerHTML = `<span class="${s.fps.h < 28 ? 'mal' : ''}">Cuadros <b>${s.fps.h}/s</b></span>
-    <span class="${s.cpu > 80 ? 'mal' : ''}">CPU <b>${s.cpu ?? 0} %</b></span><span>Subida <b>${(bit / 1000).toFixed(1)} Mb/s</b></span>
+    <span class="${s.cpu > 80 ? 'mal' : ''}">CPU <b>${s.cpu ?? 0} %</b></span><span>Subida <b>${(bit / 1000).toFixed(1)} Mb/s</b></span>${s.vista ? `<span title="El equipo va apretado: los monitores de esta ventana van más despacio para cuidar la transmisión. Lo que sale no cambia">Monitor <b>ligero</b></span>` : ''}
     <span class="${s.disco_gb < 10 ? 'mal' : ''}">Disco <b>${s.disco_gb ?? 0} GB</b>${s.horas ? `, ${s.horas > 99 ? '99+' : s.horas} h` : ''}</span>
     ${s.codificador ? `<span>Codifica <b>${h(s.codificador)}</b></span>` : ''}`
   $('#t-previo').textContent = nombreEsc(E.previo); $('#t-programa').textContent = nombreEsc(E.programa)

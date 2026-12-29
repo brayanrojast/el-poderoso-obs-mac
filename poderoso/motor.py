@@ -19,7 +19,7 @@ from .codificador import Codificador
 from .config import INICIAL, Config, disimular
 from .escenas import ENTRADAS, geometria, normalizar
 from .graficas import Graficas, fondo
-from .gst import MS, SEG, Entrada, Gst, ahora, al_recibir, crear, codificador_disponible, error_de, modo_seguro, preparar_decodificadores, video_caps
+from .gst import MS, SEG, Entrada, Gst, Ritmo, ahora, al_recibir, crear, codificador_disponible, error_de, modo_seguro, preparar_decodificadores, video_caps
 from .mezclador import Mezclador
 from .plataforma import actual
 from .plataforma.comun import SIN_COPIA
@@ -63,9 +63,10 @@ class Monitor:
 
     def __init__(self, motor, ident, W, H, w, h):
         self.p = crear(f"appsrc name=e is-live=true format=time max-buffers=2 max-bytes=0 max-time=0 leaky-type=downstream "
-                       f"! queue max-size-buffers=1 leaky=downstream ! videorate drop-only=true max-rate=15 ! videoscale ! video/x-raw,width={w},height={h} ! videoconvert "
+                       f"! queue max-size-buffers=1 leaky=downstream ! videoscale ! video/x-raw,width={w},height={h} ! videoconvert "
                        f"! video/x-raw,format=I420,width={w},height={h} ! jpegenc quality=75 ! appsink name=s sync=false async=false max-buffers=1 drop=true")
         self.e = Entrada(self.p.get_by_name("e"))
+        self.ritmo = Ritmo(motor.ritmo_vista)
         self.ultima = None
 
         def f(_m, b, _t):
@@ -78,6 +79,30 @@ class Monitor:
         self.p.set_state(Gst.State.NULL)
 
 
+class Desahogo:
+    """Si el equipo va apretado (calor, otras apps), lo primero que cede son los monitores de la ventana; lo que sale no se toca."""
+    RITMOS = (15, 8, 4)      # imágenes por segundo de cada nivel
+    TARDE = 150              # ms de atraso del programa que ya son una señal
+    LENTO = 80               # % de velocidad del procesador que deja el sistema cuando se calienta
+    CALMA = 10               # segundos tranquilos para volver a subir
+
+    def __init__(self):
+        self.nivel, self.cambio, self.mal = 0, 0.0, 0.0
+
+    def revisar(self, t, tarde, saltados, velocidad):
+        """Devuelve el nivel. Baja la vista enseguida y la sube despacio, para no estar cambiando."""
+        piso = 1 if velocidad is not None and velocidad < self.LENTO else 0
+        if tarde > self.TARDE or saltados:
+            self.mal = t
+            if self.nivel < 2 and t - self.cambio >= 2:
+                self.nivel, self.cambio = self.nivel + 1, t
+        elif self.nivel > piso and t - self.mal >= self.CALMA and t - self.cambio >= self.CALMA:
+            self.nivel, self.cambio = self.nivel - 1, t
+        if self.nivel < piso:
+            self.nivel, self.cambio = piso, t
+        return self.nivel
+
+
 class Motor:
     def __init__(self, cfg=None, baja=False, host_srt="0.0.0.0", puerto_srt=9001):
         self.cfg = cfg or Config()
@@ -87,6 +112,8 @@ class Motor:
         self.W, self.H, self.fps = (960, 540, 30) if baja else (1920, 1080, 30)
         self.VW, self.VH = (360, 640) if baja else (720, 1280)
         self.mini = (480, 270)
+        self.desahogo = Desahogo()
+        self.velocidad = None   # % que deja el sistema por calor; None si no lo dice
         self.host_srt, self.puerto_srt = host_srt, puerto_srt
         self.fondos = {}
         self.margen_ms = 80
@@ -171,6 +198,9 @@ class Motor:
         self.cfg.guardar_ya()
 
     # ---- flujo de datos
+    def ritmo_vista(self):
+        return Desahogo.RITMOS[self.desahogo.nivel]
+
     def imagen(self, ident, jpeg):
         self.publico(ident, jpeg)
 
@@ -179,7 +209,7 @@ class Motor:
             return
         b = self.graficas[clave].aplicar(buffer, t)
         self.codificadores[clave].entrar(muestra, b, t)
-        if self.hay_publico:
+        if self.hay_publico and self.monitores[clave].ritmo.toca():
             self.monitores[clave].e.empujar(muestra, b, t)
 
     def sonido(self, muestra, buffer, t):
@@ -274,6 +304,7 @@ class Motor:
     def _vigilar(self):
         cpu0, t0 = self._cpu(), time.monotonic()
         cu, t_ip = {k: 0 for k in "hv"}, 0
+        saltados, t_aviso, t_vista = 0, -1e9, time.monotonic() + 8   # al arrancar siempre hay tirones
         while not self.salir.wait(0.1):
             try:
                 self._rescatar()
@@ -286,6 +317,13 @@ class Motor:
                         g.salir.set()
                         self.avisar(g.detalle or "La grabación se detuvo", "alerta")
                 t = time.monotonic()
+                tarde, self.mezcla.tarde = self.mezcla.tarde, 0
+                s, saltados = self.mezcla.saltados - saltados, self.mezcla.saltados
+                if t > t_vista:
+                    antes = self.desahogo.nivel
+                    if self.desahogo.revisar(t, tarde, s, self.velocidad) > antes == 0 and self.hay_publico and t - t_aviso > 300:
+                        t_aviso = t
+                        self.avisar("El equipo va apretado: los monitores van más despacio para cuidar la transmisión. Lo que sale no baja de calidad")
                 if t - t0 >= 2:
                     for k in "hv":
                         n = self.mezcla.imagenes[k].cuadros
@@ -298,6 +336,7 @@ class Motor:
                                     "memoria_mb": self._memoria()}
                     if t - t_ip >= 6:
                         self.ips, t_ip = actual.direcciones_ip(), t
+                        self.velocidad = actual.velocidad()
                     cpu0, t0 = c, t
                 if self.demo and self.demo.poll() is not None:
                     self.demo = None
@@ -734,6 +773,6 @@ class Motor:
             "destinos": [{**x, "clave": disimular(self.cfg.claves.get(x["id"], "")),
                           "tx": tx[x["id"]].info() if x["id"] in tx else None} for x in list(d["destinos"])],
             "grabacion": {"activa": self.grabando(), "archivos": [g.info() for g in self.grabaciones.values()]},
-            "sistema": {**self.sistema, "fps": self.fps_real, "codificador": self.codificadores["h"].nombre or self.codificadores["v"].nombre},
+            "sistema": {**self.sistema, "fps": self.fps_real, "vista": self.desahogo.nivel, "velocidad": self.velocidad, "codificador": self.codificadores["h"].nombre or self.codificadores["v"].nombre},
             "demo": bool(self.demo), "avisos": self.avisos[-8:], "claude": disimular(self.cfg.claves.get("claude", "")),
         }

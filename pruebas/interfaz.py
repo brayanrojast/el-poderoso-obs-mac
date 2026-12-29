@@ -31,7 +31,9 @@ for i, ed in enumerate(ediciones):
                 break
             except OSError:
                 time.sleep(.5)
-        mal += subprocess.run(["node", os.path.join(RAIZ, "pruebas", "interfaz.js"), ed, base, *sys.argv[2:3]], env=amb, timeout=150).returncode != 0
+        if not os.environ.get("SOLO_ATRASO"):
+            mal += subprocess.run(["node", os.path.join(RAIZ, "pruebas", "interfaz.js"), ed, base, *sys.argv[2:3]], env=amb, timeout=150).returncode != 0
+        mal += subprocess.run(["node", os.path.join(RAIZ, "pruebas", "atraso.js"), base], env=amb, timeout=60).returncode != 0
     finally:
         app.send_signal(signal.SIGTERM)
         try:

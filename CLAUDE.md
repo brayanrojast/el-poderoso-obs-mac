@@ -65,5 +65,7 @@ Hay otro Claude trabajando en este VPS, además de servicios en producción.
 - Si el codificador falla dos veces seguidas en marcha, o recibe imagen 5 s sin entregar nada, se sigue con x264enc.
 - `mezcla.c`: cada capa lleva un mapa de zonas vacías, mixtas y opacas; se compila con y sin AVX2 en el mismo archivo. Cualquier cambio debe dar la misma imagen byte por byte.
 - `pruebas/interfaz.py [edicion] [carpeta]` abre la consola en Chromium y busca controles montados, cortados o fuera de la ventana en varios tamaños (el MacBook de 16" incluido). Pasarla tras tocar `web/`. No corre en GitHub.
+- La consola contesta "ya" cuando termina de dibujar y solo entonces recibe lo siguiente, siempre lo más nuevo (`web.py:Cliente`). Sin eso, una ventana lenta acumulaba imágenes y las pasaba en cámara rápida. Lo vigila `pruebas/atraso.js`.
+- Si el equipo va apretado o macOS baja la velocidad del procesador por calor, ceden los monitores (15, 8 o 4 por segundo, `motor.Desahogo`), nunca la salida. El ritmo de los monitores va por reloj y no por el tiempo del video (`gst.Ritmo`).
 - Una cámara cuenta como "vista" para el rescate solo tras 3 s estable: al conectarse titubea y disparaba la pausa.
 - El repositorio es `brayanrojast/el-poderoso-obs-mac` (público desde el 2026-12-29 por decisión del usuario: no subir nada privado). `brayanrojast/el-poderoso-obs` es otro proyecto del usuario, en Rust y público: no tocarlo.

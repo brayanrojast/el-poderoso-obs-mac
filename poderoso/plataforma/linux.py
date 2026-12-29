@@ -96,6 +96,10 @@ def abrir_carpeta(ruta):
         subprocess.Popen(["xdg-open", ruta], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def velocidad():
+    return None
+
+
 def uso_gpu():
     return []
 
