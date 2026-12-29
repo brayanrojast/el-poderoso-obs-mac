@@ -54,7 +54,7 @@ Hay otro Claude trabajando en este VPS, además de servicios en producción.
 - VideoToolbox elige el chip: no afirmar que trabaja la Radeon.
 - Claude (`claude.py`): opcional, clave del usuario, solo tres ajustes con límites.
 - En Mac no fijar `GST_REGISTRY_1_0` desde el lanzador: gstreamer-bundle lo concatena. Lo pone `plataforma/macos.py`.
-- Mac: runner `macos-15-intel`, solo con etiqueta `v*` o a mano. La etiqueta debe coincidir con `VERSION` en `poderoso/__init__.py`.
+- Mac: runners `macos-15-intel` y `macos-15` (Apple Silicon), solo con etiqueta `v*` o a mano; se publica solo si pasan los dos. Cada uno compila nativo para su procesador (`uname -m`). La etiqueta debe coincidir con `VERSION` en `poderoso/__init__.py`.
 - Muchas operaciones pequeñas de numpy en el hilo de video se atascan esperando el candado de Python aunque sobre CPU. Dibujar con una sola llamada nativa por capa.
 - `videoconvertscale` escalando y convirtiendo a la vez cuesta varias veces más que `videoscale ! videoconvert`. En las cámaras se deja el escalado fino por calidad.
 - Si el compositor se atrasa más de 400 ms se le manda un evento QoS para que salte cuadros; sin eso acumulaba segundos de atraso y el video quedaba más corto que el audio.
@@ -67,5 +67,9 @@ Hay otro Claude trabajando en este VPS, además de servicios en producción.
 - `pruebas/interfaz.py [edicion] [carpeta]` abre la consola en Chromium y busca controles montados, cortados o fuera de la ventana en varios tamaños (el MacBook de 16" incluido). Pasarla tras tocar `web/`. No corre en GitHub.
 - La consola contesta "ya" cuando termina de dibujar y solo entonces recibe lo siguiente, siempre lo más nuevo (`web.py:Cliente`). Sin eso, una ventana lenta acumulaba imágenes y las pasaba en cámara rápida. Lo vigila `pruebas/atraso.js`.
 - Si el equipo va apretado o macOS baja la velocidad del procesador por calor, ceden los monitores (15, 8 o 4 por segundo, `motor.Desahogo`), nunca la salida. El ritmo de los monitores va por reloj y no por el tiempo del video (`gst.Ritmo`).
+- La salida vertical tiene su propio pipeline (`Mezclador.pipe_v`), que no existe cuando está apagada. Con dos cámaras a 540p, apagarla y activar el Modo fresco bajó el motor de 113 % a 85 % de un núcleo.
+- `salud.py` da los consejos del panel Salud y `latencia.resumen` lo que se ve en cada cámara. Hasta 260 ms no se avisa: el usuario trabaja con 200.
+- `mezcla.comprobar()` compara la mezcla compilada con numpy en el equipo real; `mac/verificar.sh` lo exige.
+- Rediseño aprobado por el usuario el 2026-12-29 para la 0.2.0: oscuro por defecto, claro en Ajustes, toque amarillo en Colombia y lima en la clásica, coral = al aire, verde = previo. Orden: 0.1.4 calor, latencia y salud; 0.1.5 medidores en dB, audífonos y prueba automática; 0.2.0 diseño. Su guía y la maqueta están en `tmp/maqueta/`, fuera de Git: la guía es del usuario y no se publica.
 - Una cámara cuenta como "vista" para el rescate solo tras 3 s estable: al conectarse titubea y disparaba la pausa.
 - El repositorio es `brayanrojast/el-poderoso-obs-mac` (público desde el 2026-12-29 por decisión del usuario: no subir nada privado). `brayanrojast/el-poderoso-obs` es otro proyecto del usuario, en Rust y público: no tocarlo.

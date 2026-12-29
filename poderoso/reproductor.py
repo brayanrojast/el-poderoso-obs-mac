@@ -23,12 +23,15 @@ class Reproductor(threading.Thread):
 
     def _video(self, clave):
         im = self.m.imagenes[clave]
-        es = [Entrada(self.m.pipe.get_by_name(f"fondo_{clave}{j}")) for j in (0, 1)]
+        p, es = None, []
 
         def f(muestra, buffer, t):
-            j = self.m.juego_de(clave, self.escena)
-            if self.salir.is_set() or j is None:
+            nonlocal p, es
+            q, j = self.m.pipe_de(clave), self.m.juego_de(clave, self.escena)
+            if self.salir.is_set() or j is None or q is None:
                 return
+            if q is not p:   # la vertical se puede apagar y encender en medio del video
+                p, es = q, [Entrada(q.get_by_name(f"fondo_{clave}{i}")) for i in (0, 1)]
             self.empezo = True
             if clave == "v" and self.base_v is not None:
                 # Una entrada 16:9 dentro del vertical: franja centrada sobre el fondo

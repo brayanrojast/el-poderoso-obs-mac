@@ -161,8 +161,10 @@ const reloj = s => [s / 3600 | 0, (s / 60 | 0) % 60, s % 60].map(v => String(v).
 
 function refrescar() {
   for (const a of E.avisos) if (a.id > avisoVisto) { avisoVisto = a.id; avisar(a.texto, a.nivel) }
+  const peor = E.camaras.map(c => c.lat).filter(Boolean).sort((a, b) => b.total - a.total)[0]
   const s = E.sistema, bit = E.destinos.reduce((t, d) => t + (d.tx?.kbps || 0), 0)
   $('#estado').innerHTML = `<span class="${s.fps.h < 28 ? 'mal' : ''}">Cuadros <b>${s.fps.h}/s</b></span>
+    ${s.perdidos ? `<span class="mal">Perdidos <b>${s.perdidos}</b></span>` : ''}${peor ? `<span class="${peor.nivel === 'bien' ? '' : 'mal'}" title="Estimada. Para el dato exacto usa Latencia > Medir ahora">Latencia <b>${peor.total} ms</b></span>` : ''}
     <span class="${s.cpu > 80 ? 'mal' : ''}">CPU <b>${s.cpu ?? 0} %</b></span><span>Subida <b>${(bit / 1000).toFixed(1)} Mb/s</b></span>${s.vista ? `<span title="El equipo va apretado: los monitores de esta ventana van más despacio para cuidar la transmisión. Lo que sale no cambia">Monitor <b>ligero</b></span>` : ''}
     <span class="${s.disco_gb < 10 ? 'mal' : ''}">Disco <b>${s.disco_gb ?? 0} GB</b>${s.horas ? `, ${s.horas > 99 ? '99+' : s.horas} h` : ''}</span>
     ${s.codificador ? `<span>Codifica <b>${h(s.codificador)}</b></span>` : ''}`
@@ -177,8 +179,9 @@ function refrescar() {
       $('canvas', el).getContext('2d').clearRect(0, 0, 480, 243)
     }
     $('.nom', el).textContent = c.cfg.nombre
-    $('.dat', el).textContent = c.senal ? `${Math.round(c.fps)}/s  ${(c.kbps / 1000).toFixed(1)} Mb/s  ${c.decodificador}` : ''
-    $('.dat', el).title = c.formato
+    $('.dat', el).textContent = c.lat ? `${c.lat.total} ms  ${Math.round(c.fps)}/s  ${(c.kbps / 1000).toFixed(1)} Mb/s` : ''
+    $('.dat', el).title = c.lat ? [c.lat.que, c.formato, c.decodificador].filter(Boolean).join(' · ') : ''
+    cls($('.dat', el), { alta: c.lat && c.lat.nivel !== 'bien' })
     const k = $(`.canal[data-canal="${c.n}"]`)
     $('.nom span', k).textContent = c.cfg.nombre
     poner($('.vol', k), c.cfg.volumen); poner($('.ret', k), c.cfg.retraso)
@@ -434,6 +437,24 @@ const PANELES = {
     } catch (e) { c.innerHTML = `<p>${h(e.message)}</p>` }
   },
   latencia: () => panelLatencia(),
+  async salud() {
+    const c = dialogo('Salud del equipo', '<div class="rev"></div><p class="nota" id="sa-n"></p><div class="form"><label class="chk"><input type="checkbox" id="sa-f">Modo fresco: monitores más despacio. Lo que sale sigue igual</label><label class="chk"><input type="checkbox" id="sa-v">Producir la salida vertical</label></div>', true)
+    $('#sa-f').onchange = e => hacer('ajustes', { cambios: { fresco: e.target.checked } })
+    $('#sa-v').onchange = e => hacer('ajustes', { cambios: { vertical_activa: e.target.checked } })
+    let firma = ''
+    while ($('#dialogo').open && $('#sa-f')) {
+      const r = await api('salud', {}, true).catch(() => null), s = E.sistema
+      if (!$('#sa-f')) break
+      $('#sa-f').checked = E.ajustes.fresco; $('#sa-v').checked = E.ajustes.vertical_activa
+      $('#sa-n').textContent = `${s.fps.h} cuadros por segundo, ${s.perdidos} perdidos. Procesador ${s.cpu ?? 0} %${s.velocidad != null ? `, a ${s.velocidad} % de su velocidad` : ''}.`
+      if (r && JSON.stringify(r) !== firma) {
+        firma = JSON.stringify(r)
+        $('.rev', c).innerHTML = r.map((x, i) => `<div class="n${x.nivel}"><i></i><b>${h(x.titulo)}</b><span>${h(x.texto)}${x.boton ? ` <button class="mini" data-i="${i}">${h(x.boton)}</button>` : ''}</span></div>`).join('')
+        $$('.rev button', c).forEach(b => b.onclick = () => hacer('ajustes', { cambios: r[b.dataset.i].cambios }))
+      }
+      await new Promise(s => setTimeout(s, 1000))
+    }
+  },
   async revisar() {
     const c = dialogo('Revisión antes de salir', '<div class="rev"></div>', true)
     while ($('#dialogo').open && $('.rev', c)) {

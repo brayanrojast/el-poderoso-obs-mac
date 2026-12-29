@@ -12,7 +12,7 @@ import threading
 import time
 import urllib.parse
 
-from . import REPO, VERSION, claude, colombia, latencia, sincronia
+from . import REPO, VERSION, claude, colombia, latencia, sincronia, salud
 from .camara import Camara, Microfono
 from .chat import Chat, video_id
 from .codificador import Codificador
@@ -89,9 +89,9 @@ class Desahogo:
     def __init__(self):
         self.nivel, self.cambio, self.mal = 0, 0.0, 0.0
 
-    def revisar(self, t, tarde, saltados, velocidad):
+    def revisar(self, t, tarde, saltados, velocidad, fresco=False):
         """Devuelve el nivel. Baja la vista enseguida y la sube despacio, para no estar cambiando."""
-        piso = 1 if velocidad is not None and velocidad < self.LENTO else 0
+        piso = 1 if fresco or velocidad is not None and velocidad < self.LENTO else 0
         if tarde > self.TARDE or saltados:
             self.mal = t
             if self.nivel < 2 and t - self.cambio >= 2:
@@ -134,6 +134,7 @@ class Motor:
         self.sistema = {}
         self.ips = actual.direcciones_ip()
         self.fps_real = {"h": 0.0, "v": 0.0}
+        self.perdidos_ini = None   # desde cuándo se cuentan: el arranque no; cada directo empieza de cero
         self.salir = threading.Event()
         self.cerrando = False
         preparar_decodificadores()
@@ -319,9 +320,11 @@ class Motor:
                 t = time.monotonic()
                 tarde, self.mezcla.tarde = self.mezcla.tarde, 0
                 s, saltados = self.mezcla.saltados - saltados, self.mezcla.saltados
+                if t > t_vista and self.perdidos_ini is None:
+                    self.perdidos_ini = self.mezcla.imagenes["h"].perdidos
                 if t > t_vista:
                     antes = self.desahogo.nivel
-                    if self.desahogo.revisar(t, tarde, s, self.velocidad) > antes == 0 and self.hay_publico and t - t_aviso > 300:
+                    if self.desahogo.revisar(t, tarde, s, self.velocidad, self.cfg.d["fresco"]) > antes == 0 and self.hay_publico and not self.cfg.d["fresco"] and t - t_aviso > 300:
                         t_aviso = t
                         self.avisar("El equipo va apretado: los monitores van más despacio para cuidar la transmisión. Lo que sale no baja de calidad")
                 if t - t0 >= 2:
@@ -556,10 +559,17 @@ class Motor:
         with self.candado:
             if "latencia_srt" in c:
                 self.poner_latencia(int(c.pop("latencia_srt")))
-            cambiar(self.cfg.d, c, ("fundido", "ip", "vertical_activa", "rescate", "kbps", "grabar", "pausa"))
+            if c.get("vertical_activa") is False and salud.vertical_en_uso(self):
+                raise Aviso("La vertical está saliendo al aire o grabando. Detén eso primero")
+            cambiar(self.cfg.d, c, ("fundido", "ip", "vertical_activa", "fresco", "rescate", "kbps", "grabar", "pausa"))
+            if c.get("fresco") is False:
+                self.desahogo.nivel = 0   # vuelve de una; si el equipo sigue apretado, baja solo otra vez
             self.cfg.guardar()
         if "pausa" in c:
             self.refrescar_fondo()
+
+    def a_salud(self, p):
+        return salud.consejos(self)
 
     def a_colchon(self, p):
         self.poner_colchon(int(p["valor"]))
@@ -664,6 +674,8 @@ class Motor:
                     return
                 if d["formato"] == "v" and not self.cfg.d["vertical_activa"]:
                     raise Aviso("Activa primero la salida vertical")
+                if not self.transmisiones and not self.grabando():
+                    self.perdidos_ini = self.mezcla.imagenes["h"].perdidos
                 t = self.transmisiones[d["id"]] = Transmision(self, dict(d))
                 t.start()
                 self.avisar(f"Transmitiendo a {d['nombre']}")
@@ -765,14 +777,15 @@ class Motor:
             "version": VERSION, "repo": REPO, "plataforma": actual.NOMBRE, "baja": self.baja,
             "programa": self.programa, "previo": self.previo, "geometria": previo,
             "fundiendo": time.monotonic() < self.fundiendo, "rescate": self.rescate_de is not None,
-            "camaras": [{**c.estado(), "n": c.n, "cfg": d["camaras"][c.n - 1], "url": self.direccion_srt(c.n)} for c in self.camaras],
+            "camaras": [{**c.estado(), "lat": latencia.resumen(self, c), "n": c.n, "cfg": d["camaras"][c.n - 1], "url": self.direccion_srt(c.n)} for c in self.camaras],
             "mic": {**d["mic"], "error": self.mic.error}, "master": d["master"], "graficas": d["graficas"],
-            "ajustes": {k: d[k] for k in ("fundido", "latencia_srt", "ip", "vertical_activa", "rescate", "kbps", "grabar", "pausa")},
+            "ajustes": {k: d[k] for k in ("fundido", "latencia_srt", "ip", "vertical_activa", "fresco", "rescate", "kbps", "grabar", "pausa")},
             "colchon": self.margen_ms, "edicion": self.edicion,
             "co": {**d["co"], "clave_yt": bool(self.cfg.claves.get("youtube_api")), "ahora": int(time.time() * 1000)} if self.chat else None,
             "destinos": [{**x, "clave": disimular(self.cfg.claves.get(x["id"], "")),
                           "tx": tx[x["id"]].info() if x["id"] in tx else None} for x in list(d["destinos"])],
             "grabacion": {"activa": self.grabando(), "archivos": [g.info() for g in self.grabaciones.values()]},
-            "sistema": {**self.sistema, "fps": self.fps_real, "vista": self.desahogo.nivel, "velocidad": self.velocidad, "codificador": self.codificadores["h"].nombre or self.codificadores["v"].nombre},
+            "sistema": {**self.sistema, "fps": self.fps_real, "vista": self.desahogo.nivel, "velocidad": self.velocidad,
+                        "perdidos": max(0, self.mezcla.imagenes["h"].perdidos - self.perdidos_ini) if self.perdidos_ini is not None else 0, "codificador": self.codificadores["h"].nombre or self.codificadores["v"].nombre},
             "demo": bool(self.demo), "avisos": self.avisos[-8:], "claude": disimular(self.cfg.claves.get("claude", "")),
         }

@@ -1,10 +1,12 @@
-"""Deja en el paquete solo los complementos usados, sus bibliotecas y la arquitectura x86_64."""
+"""Deja en el paquete solo los complementos usados, sus bibliotecas y la arquitectura de este Mac."""
 import os
+import platform
 import re
 import subprocess
 import sys
 
 SP = sys.argv[1]   # site-packages
+ARQ = platform.machine()   # x86_64 o arm64
 COMPLEMENTOS = set("""coreelements app compositor audiomixer audioconvert audioresample audiorate audiotestsrc videotestsrc
 videoconvertscale videorate volume typefindfunctions playback autodetect applemedia srt rtmp2 libav x264 flv matroska isomp4
 mpegtsdemux mpegtsmux audioparsers videoparsersbad jpeg replaygain videocrop osxaudio audiofx level tcp gio opengl""".split())
@@ -62,8 +64,8 @@ for r in set(borrar):
     if os.path.lexists(r):
         os.unlink(r)
 for r in usadas:
-    if "x86_64" not in (a := subprocess.run(["lipo", "-archs", r], capture_output=True, text=True).stdout).split():
-        sys.exit(f"{r} no tiene x86_64 ({a})")
+    if ARQ not in (a := subprocess.run(["lipo", "-archs", r], capture_output=True, text=True).stdout).split():
+        sys.exit(f"{r} no tiene {ARQ} ({a})")
     if len(a.split()) > 1:
-        subprocess.run(["lipo", r, "-thin", "x86_64", "-output", r], check=True)
+        subprocess.run(["lipo", r, "-thin", ARQ, "-output", r], check=True)
 print(f"Quitados {antes // 2**20} MB; quedan {len(usadas)} binarios")

@@ -1,4 +1,9 @@
-Para MacBook con procesador Intel. Son dos aplicaciones y pueden estar instaladas a la vez, cada una con sus ajustes:
+Elige el archivo según tu Mac (menú Apple > Acerca de este Mac):
+
+- Dice **Intel**: el que termina en `-intel.dmg`.
+- Dice **M1, M2, M3, M4 o M5**: el que termina en `-apple-silicon.dmg`.
+
+Son dos aplicaciones y pueden estar instaladas a la vez, cada una con sus ajustes:
 
 - **El poderoso OBS**: la consola general. Los iPhones se conectan desde el puerto 9001.
 - **La poderosa Colombia**: la misma consola con las escenas, rótulos, mosca y transiciones de la Línea Orquídea. Los iPhones se conectan desde el puerto 9100.

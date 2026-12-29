@@ -53,6 +53,31 @@ def np8(D, a, p):
     D[...] = np.minimum(v, 255)
 
 
+def comprobar():
+    """¿La versión compilada da la misma imagen que numpy en este procesador?"""
+    r = np.random.default_rng(7)
+    for w in (31, 64, 333):
+        a = r.integers(0, 256, (24, w), np.uint8)
+        a[:8], a[8:12] = 0, 255
+        c = r.integers(0, 256, (24, w), np.uint8)
+        ia, p = (255 - a).astype(np.uint16), a.astype(np.uint16) * c
+        for q in (256, 90):
+            D = r.integers(0, 256, (24, w), np.uint8)
+            E = D.copy()
+            mezcla16(D, *preparar(ia, p), 0, 0, q)
+            np16(E, ia, p, q)
+            if not np.array_equal(D, E):
+                return False
+        p8 = ((p + 128 + ((p + 128) >> 8)) >> 8).astype(np.uint8)
+        D = r.integers(0, 256, (24, w), np.uint8)
+        E = D.copy()
+        mezcla8(D, a, p8)
+        np8(E, a, p8)
+        if not np.array_equal(D, E):
+            return False
+    return True
+
+
 def mezcla16(D, ia, p, p8, mapa, y0, x0, q=256):
     """D (alto, ancho) uint8, lo que se ve; ia = 255 - opacidad y p = color * opacidad (uint16) son la capa completa,
     con p8 y mapa (ver `preparar`); (y0, x0) = punto de la capa que cae en la esquina de D; q = opacidad general, 0 a 256."""

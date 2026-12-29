@@ -195,3 +195,4 @@ input[type=time]{background:var(--ranura);border:1px solid #000;border-bottom-co
 .co-pie .tecla{height:36px;font-size:16px;border-radius:6px}
 .co-msg{display:block;width:100%;text-align:left;background:var(--ranura);border:0;border-radius:7px;padding:9px 12px;margin:6px 0}
 .co-msg b{display:block;color:var(--ambar)}.co-msg:hover{background:var(--placa2)}
+.cam .pie .alta{color:var(--ambar)}

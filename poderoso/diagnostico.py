@@ -1,5 +1,6 @@
 """Mide decodificación y codificación en este equipo y arma un texto para compartir."""
 import os
+import platform
 import tempfile
 import time
 
@@ -43,7 +44,7 @@ def _tls():
 def informe(rapido=False):
     W, H = (640, 360) if rapido else (1920, 1080)
     n = 90 if rapido else 300
-    L = [f"{nombre_app()} {VERSION} · diagnóstico", *actual.info_equipo(), Gst.version_string(),
+    L = [f"{nombre_app()} {VERSION} · diagnóstico", *actual.info_equipo(), Gst.version_string(), f"App para: {platform.machine()}",
          f"Codificador elegido: {codificador_disponible()}", f"Prueba: {n} cuadros a {W}x{H}", ""]
     with tempfile.TemporaryDirectory() as d:
         muestra = os.path.join(d, "m.h264")
@@ -85,6 +86,7 @@ def informe(rapido=False):
     faltan = [x for x in ("srtsrc", "rtmp2sink", "avenc_aac", "x264enc", "compositor", "audiomixer", "rglimiter", "mp4mux",
                           "matroskamux", "flvmux", "jpegenc", "tsdemux") if not existe(x)]
     L += ["", "Componentes: " + ("completos" if not faltan else "FALTAN " + ", ".join(faltan))]
-    L.append("Mezcla de gráficas: " + (f"nativa{' con AVX2' if mezcla.AVX2 else ''}" if mezcla.NATIVA else "LENTA, falta la parte compilada"))
+    L.append("Mezcla de gráficas: " + ("LENTA, falta la parte compilada" if not mezcla.NATIVA else "nativa" + (" con AVX2" if mezcla.AVX2 else " para Apple Silicon" if platform.machine() == "arm64" else "")
+                                       + (", exacta" if mezcla.comprobar() else ", CON ERRORES")))
     L.append("Conexión segura: " + _tls())
     return "\n".join(L)

@@ -46,7 +46,7 @@ const revisar = () => {
     if (carpeta) await p.screenshot({ path: `${carpeta}/${edicion}_${w}x${h}.png` })
   }
   await p.setViewportSize({ width: 1440, height: 790 })
-  for (const x of ['iphones', 'latencia', 'ajustes', 'revisar']) {
+  for (const x of ['iphones', 'latencia', 'salud', 'ajustes', 'revisar']) {
     await p.evaluate(x => { menu(x) }, x); await S(1500)
     const m = await p.evaluate(revisar); probar('Ventana ' + x, !m.length && await p.evaluate(() => document.querySelector('#dialogo').open), m.join(' | '))
     if (carpeta) await p.screenshot({ path: `${carpeta}/${edicion}_${x}.png` })

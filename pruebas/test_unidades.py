@@ -429,3 +429,67 @@ def test_velocidad_del_procesador_en_mac(monkeypatch):
     assert macos.velocidad() == 73
     monkeypatch.setattr(macos, "ejecutar", lambda *a, **k: "")
     assert macos.velocidad() is None
+
+
+def test_la_mezcla_compilada_se_comprueba_sola():
+    assert mezcla.comprobar()
+
+
+def test_cuadros_perdidos_por_el_tiempo_de_los_cuadros():
+    from poderoso.gst import SEG
+    from poderoso.mezclador import Imagen
+    im = Imagen(type("M", (), {"motor": type("N", (), {"fps": 30})()})(), "h", 960, 540)
+    for i in (0, 1, 2, 5, 6):
+        im.tic(i * SEG // 30)
+    assert im.perdidos == 2
+
+
+def test_modo_fresco_baja_los_monitores_sin_esperar_a_que_haya_problemas():
+    from poderoso.motor import Desahogo
+    d = Desahogo()
+    assert d.revisar(100, 20, 0, 100, True) == 1
+    assert d.revisar(200, 20, 0, 100, True) == 1
+    assert d.revisar(201, 300, 0, 100, True) == 2
+
+
+def test_la_vertical_se_apaga_y_vuelve_sin_tocar_la_horizontal(tmp_path):
+    import time
+
+    from poderoso.motor import Aviso, Motor
+    m = Motor(Config(str(tmp_path / "d"), str(tmp_path / "v")), True, "127.0.0.1", 9391)
+    m.mezcla.start()
+    h, v = (m.mezcla.imagenes[k] for k in "hv")
+
+    def espera(f, s=8):
+        t = time.monotonic()
+        while not f() and time.monotonic() - t < s:
+            time.sleep(.05)
+        return f()
+    try:
+        assert espera(lambda: h.cuadros > 10 and v.cuadros > 10)
+        p = m.mezcla.pipe
+        m.a_ajustes({"cambios": {"vertical_activa": False}})
+        assert espera(lambda: m.mezcla.pipe_v is None)
+        a, b = v.cuadros, h.cuadros
+        m._al_aire({"tipo": "pausa", "cams": []}, 0)
+        assert espera(lambda: h.cuadros > b + 20) and v.cuadros == a
+        m.a_ajustes({"cambios": {"vertical_activa": True}})
+        assert espera(lambda: v.cuadros > a + 10 and v.escena and v.escena["tipo"] == "pausa")
+        assert m.mezcla.pipe is p and m.mezcla.reinicios == 0
+        m.transmisiones["x"] = type("T", (), {"destino": {"formato": "v"}, "cortes": 0})()
+        with pytest.raises(Aviso):
+            m.a_ajustes({"cambios": {"vertical_activa": False}})
+        assert m.cfg.d["vertical_activa"] and any(r["titulo"] for r in m.a_salud({}))
+    finally:
+        m.mezcla.cerrar()
+        m.mezcla.join(5)
+        for x in m.monitores.values():
+            x.cerrar()
+
+
+@pytest.mark.parametrize("neg,rtt,nivel,dice", [(200, 5, "bien", ""), (1000, 5, "alta", "pon 200"), (200, 90, "justa", "Sube a")])
+def test_resumen_de_latencia(neg, rtt, nivel, dice):
+    c = type("C", (), {"n": 1, "estado": lambda s: {"senal": True, "colchon": 80, "srt": {"latencia": neg, "rtt": rtt, "paquetes": 1000, "perdidos": 0}}})()
+    m = type("M", (), {"cfg": type("G", (), {"d": {"latencia_srt": 200, "camaras": [{"retraso": 0}]}})()})()
+    r = latencia.resumen(m, c)
+    assert r["nivel"] == nivel and dice in r["que"] and r["total"] == neg + 140

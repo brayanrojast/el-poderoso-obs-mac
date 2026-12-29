@@ -32,6 +32,7 @@ INICIAL = {
     "latencia_srt": 200,
     "ip": "",
     "vertical_activa": True,
+    "fresco": False,          # monitores más despacio, para que el equipo se caliente menos
     "rescate": True,
     "kbps": {"h": 6000, "v": 4000, "audio": 160},
     "grabar": {"h": True, "v": False},

@@ -9,6 +9,7 @@ import numpy as np
 from .gst import MS, SEG
 
 MEZCLA = 60
+COMODA = 200
 PASO = 10       # ms
 MAXIMO = 5000   # ms
 
@@ -42,6 +43,24 @@ def pasos_iphone(ip, puerto, ms):
         "Moblin": [f"Ajustes > Streams > tu stream > URL: srt://{ip}:{puerto}?latency={ms}",
                    f"En SRT(LA), pon Latency en {ms} y desactiva la tasa adaptativa si la red es buena."],
     }
+
+
+def resumen(motor, c):
+    """Para mostrar siempre: cuánto tarda esa cámara (estimado) y qué hacer si está mal. None sin señal."""
+    e = c.estado()
+    if not e["senal"]:
+        return None
+    app = int(motor.cfg.d["latencia_srt"])
+    neg = int(e["srt"].get("latencia") or app)
+    rec, _ = recomendada(e["srt"])
+    total = neg + e["colchon"] + MEZCLA + int(motor.cfg.d["camaras"][c.n - 1]["retraso"])
+    if neg > max(app, rec) + 40:
+        return {"total": total, "nivel": "alta", "que": f"El iPhone pide {neg} ms. En Mavis, Editar SRT, pon {max(app, rec)}."}
+    if neg > max(rec, COMODA) + 60:   # por debajo de eso es sana: no vale la pena molestar
+        return {"total": total, "nivel": "alta", "que": f"Con tu red bastan {rec} ms. Cámbialo en Latencia."}
+    if neg < rec - 40:
+        return {"total": total, "nivel": "justa", "que": f"Es poca para esta red y puede haber tirones. Sube a {rec} ms."}
+    return {"total": total, "nivel": "bien", "que": ""}
 
 
 def analizar(motor):

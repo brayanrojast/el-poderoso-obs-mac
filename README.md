@@ -4,7 +4,7 @@ Producción en vivo con iPhones por SRT: cuatro cámaras, escenas, audio, gráfi
 
 Son dos aplicaciones con el mismo motor: **El poderoso OBS** y **La poderosa Colombia** (escenas, rótulos, mosca y transiciones de la Línea Orquídea).
 
-- Mac Intel: descarga el `.dmg` en Releases y sigue `mac/LEEME.txt`.
+- Mac (Intel o Apple Silicon): descarga el `.dmg` en Releases y sigue `mac/LEEME.txt`.
 - Linux: `LINUX.md`.
 - Decisiones de diseño: `CLAUDE.md`.
 
