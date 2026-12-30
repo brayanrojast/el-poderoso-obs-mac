@@ -1,0 +1,103 @@
+name: Complemento de OBS
+# En cada cambio solo se prueba la medición en Linux. Windows y Mac, a mano o con una etiqueta complemento-v*.
+on:
+  push:
+    branches: [main]
+    paths: ["complemento-obs/**", ".github/workflows/complemento.yml"]
+    tags: ["complemento-v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  GH_TOKEN: ${{ github.token }}
+defaults:
+  run:
+    working-directory: complemento-obs
+jobs:
+  medicion:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: g++ -std=c++17 -O2 -Wall -Wextra pruebas/medir.cpp src/medir.cpp -o /tmp/medir && /tmp/medir
+
+  windows:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar
+        shell: pwsh
+        run: .github/scripts/Build-Windows.ps1 -Target x64 -Configuration RelWithDebInfo
+      - name: Instalador
+        shell: pwsh
+        run: |
+          $v = (Get-Content buildspec.json -Raw | ConvertFrom-Json).version
+          if (!(Get-Command iscc -ErrorAction SilentlyContinue) -and !(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DVERSION=$v" windows\instalador.iss
+          if ($LASTEXITCODE) { exit 1 }
+          $p = Start-Process -Wait -PassThru (Get-Item release\Sincronizar-microfonos-*-windows.exe) -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'
+          if ($p.ExitCode) { exit 1 }
+          Get-ChildItem -Recurse "$env:ProgramData\obs-studio\plugins\sincronizar-microfonos" | Select-Object FullName, Length
+      - name: Probar en OBS 32 y 33
+        shell: bash
+        run: f=0; for s in 32 33; do pruebas/obs_real.sh $s salida/$s || f=1; done; exit $f
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: prueba-windows, path: complemento-obs/salida}
+      - uses: actions/upload-artifact@v4
+        with: {name: instalador-windows, path: complemento-obs/release/Sincronizar-microfonos-*-windows.exe, if-no-files-found: error}
+
+  mac:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_16.1.0.app/Contents/Developer || true
+          .github/scripts/build-macos --config RelWithDebInfo
+          v=$(jq -r .version buildspec.json); mv release/RelWithDebInfo/sincronizar-microfonos.pkg "release/Sincronizar-microfonos-$v-mac.pkg"
+          lipo -info release/RelWithDebInfo/sincronizar-microfonos.plugin/Contents/MacOS/sincronizar-microfonos
+          codesign --verify --strict -vv release/RelWithDebInfo/sincronizar-microfonos.plugin
+      - uses: actions/upload-artifact@v4
+        with: {name: instalador-mac, path: complemento-obs/release/Sincronizar-microfonos-*-mac.pkg, if-no-files-found: error}
+
+  probar-mac:
+    needs: mac
+    strategy:
+      fail-fast: false
+      matrix:
+        maquina: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.maquina }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: instalador-mac, path: complemento-obs/release}
+      - name: Instalar y probar en OBS 32 y 33
+        run: |
+          installer -pkg release/*.pkg -target CurrentUserHomeDirectory
+          ls "$HOME/Library/Application Support/obs-studio/plugins"
+          f=0; for s in 32 33; do pruebas/obs_real.sh $s salida/$s || f=1; done; exit $f
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "prueba-${{ matrix.maquina }}", path: complemento-obs/salida}
+
+  publicar:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [medicion, windows, probar-mac]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {pattern: "instalador-*", path: complemento-obs/listo, merge-multiple: true}
+      - run: |
+          v=$(jq -r .version buildspec.json); [ "complemento-v$v" = "$GITHUB_REF_NAME" ]
+          cd listo; [ "$(ls | wc -l)" = 2 ]; for f in *; do sha256sum "$f" > "$f.sha256"; done
+          # Sin --latest: el Release principal sigue siendo el de las apps
+          gh release create "$GITHUB_REF_NAME" --latest=false -t "Sincronizar micrófonos $v para OBS" -F ../README.md ./*

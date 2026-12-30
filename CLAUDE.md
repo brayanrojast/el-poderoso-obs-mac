@@ -74,3 +74,10 @@ Hay otro Claude trabajando en este VPS, además de servicios en producción.
 - Rediseño aprobado por el usuario el 2026-12-29 para la 0.2.0: oscuro por defecto, claro en Ajustes, toque amarillo en Colombia y lima en la clásica, coral = al aire, verde = previo. Orden: 0.1.4 calor, latencia y salud; 0.1.5 medidores en dB, audífonos y prueba automática; 0.2.0 diseño. Su guía y la maqueta están en `tmp/maqueta/`, fuera de Git: la guía es del usuario y no se publica.
 - Una cámara cuenta como "vista" para el rescate solo tras 3 s estable: al conectarse titubea y disparaba la pausa.
 - El repositorio es `brayanrojast/el-poderoso-obs-mac` (público desde el 2026-12-29 por decisión del usuario: no subir nada privado). `brayanrojast/el-poderoso-obs` es otro proyecto del usuario, en Rust y público: no tocarlo.
+
+## Complemento para OBS Studio: "Sincronizar micrófonos" (`complemento-obs/`)
+- Pedido por el usuario el 2026-12-30 tras un vivo con OBS (unos micrófonos llegaban tarde y sonaba eco). Para Windows y Mac, OBS 32 o más nuevo. C++ y Qt, con la plantilla oficial de OBS. Va aparte de las apps: etiqueta `complemento-vX` (igual a `version` en `buildspec.json`), flujo `complemento.yml`, Release sin marcar como el más nuevo.
+- `medir.cpp` (sin OBS) encuentra las palmadas y mide; `escucha.cpp` lee la mezcla de cada fuente en el hilo de audio, ya con su desfase; `ventana.cpp` es la interfaz; `prueba.cpp` es la prueba dentro de OBS, solo si existe `SINCRO_PRUEBA`.
+- No se usa `obs_source_add_audio_capture_callback`: entrega los tiempos originales, sin el desfase ni las correcciones de OBS.
+- OBS no aplica al sonido en marcha un desfase que pasa de 0 a otro valor, solo el cambio siguiente: se pasa primero por 1 ms.
+- Una fuente que llega muy justa queda corrida un bloque (1024 muestras, 21 ms). Por eso se vuelve a medir después de aplicar y se afina.
