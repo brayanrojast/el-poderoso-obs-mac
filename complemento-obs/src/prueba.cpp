@@ -177,7 +177,8 @@ void prueba_empezar(Ventana *v)
 		cuando([=] { return v->logrado || v->estado == Ventana::QUIETO; }, 35, [=](bool) {
 			cuando([=] { return v->estado != Ventana::ESPERANDO; }, 5, [=](bool) {
 			int t = desfase("Temu"), h = desfase("Hollyland");
-			anotar(v->logrado && t >= 135 && t <= 185 && h == 0,
+			// OBS corre a veces una fuente un bloque (21 ms), para cualquiera de los dos lados
+			anotar(v->logrado && t >= 115 && t <= 185 && h == 0,
 			       QString("Hollyland llega 140 ms tarde: Temu espera %1 ms, Hollyland %2 ms").arg(t).arg(h));
 			anotar(std::abs(v->espera->value() - t) <= 1, QString("La imagen espera %1 ms").arg(v->espera->value()));
 			OBSSourceAutoRelease cam = obs_get_source_by_name("Cámara");

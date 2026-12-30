@@ -78,6 +78,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {name: instalador-mac, path: complemento-obs/release}
       - name: Instalar y probar en OBS 32 y 33
+        timeout-minutes: 10
         run: |
           installer -pkg release/*.pkg -target CurrentUserHomeDirectory
           ls "$HOME/Library/Application Support/obs-studio/plugins"

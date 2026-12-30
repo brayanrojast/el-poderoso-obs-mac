@@ -18,11 +18,22 @@ fi
 rm -rf "$conf/basic" "$conf/logs"; mkdir -p "$conf"
 for f in global user; do printf '[General]\nFirstRun=true\nEnableAutoUpdates=false\nMacOSPermissionsDialogLastShown=99\n' > "$conf/$f.ini"; done
 cd "$dir"
+lim() { perl -e 'alarm shift; exec @ARGV' "$@"; }  # macOS no trae timeout
 "$exe" --multi --disable-updater --disable-missing-files-check > "$sal/salida.txt" 2>&1 & p=$!
 for i in $(seq 90); do kill -0 $p 2>/dev/null || break; sleep 1; done
-if kill -0 $p 2>/dev/null; then echo "OBS no cerró solo"; screencapture -x "$sal/pantalla.png" 2>/dev/null; kill -9 $p; c=99; else wait $p; c=$?; fi
+if kill -0 $p 2>/dev/null; then echo "OBS no cerró solo"; lim 10 screencapture -x "$sal/pantalla.png" 2>/dev/null; kill -9 $p; c=99; else wait $p; c=$?; fi
 echo "salida de OBS: $c a los $i s"
 cat "$conf"/logs/*.txt > "$sal/registro.txt" 2>/dev/null
 cat "$sal/resultado.txt" 2>/dev/null; grep -a "sincronizar-microfonos.*después\|memory leaks\|Failed to load\|sincronizar-microfonos.*not loaded" "$sal/registro.txt"
 [ $c = 0 ] && grep -q "^BIEN  RESULTADO" "$sal/resultado.txt" && exit 0
-echo "== FALLÓ en OBS $v"; tail -60 "$sal/registro.txt"; exit 1
+echo "== FALLÓ en OBS $v"; tail -60 "$sal/registro.txt"
+if [ "$(uname)" = Darwin ] && [ $c != 0 ]; then
+  sleep 5; r=$(ls -t "$HOME/Library/Logs/DiagnosticReports"/OBS*.ips 2>/dev/null | head -1)
+  [ -n "$r" ] && { cp "$r" "$sal/cierre.ips"; echo "== Dónde se cerró"; tail -n +2 "$r" | jq -r '.exception, (.usedImages as $i | .threads[] | select(.triggered) | .frames[:25][] | "\($i[.imageIndex].name) \(.symbol // .imageOffset)")' ; }
+  # Control: el mismo OBS sin el complemento. Si también se cierra, la falla no es nuestra
+  d="$HOME/Library/Application Support/obs-studio/plugins"; mv "$d" "$d-aparte"; unset SINCRO_PRUEBA; rm -rf "$conf/basic"
+  "$exe" --multi --disable-updater --disable-missing-files-check > "$sal/control.txt" 2>&1 & p=$!
+  sleep 20; if kill -0 $p 2>/dev/null; then echo "== CONTROL sin complemento: sigue abierto a los 20 s"; kill -9 $p; else wait $p; echo "== CONTROL sin complemento: también se cerró, código $?"; fi
+  mv "$d-aparte" "$d"
+fi
+exit 1
