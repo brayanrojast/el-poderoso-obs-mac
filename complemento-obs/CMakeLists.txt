@@ -39,6 +39,6 @@ target_sources(
   PRIVATE src/plugin-main.cpp src/ventana.cpp src/escucha.cpp src/medir.cpp src/prueba.cpp
 )
 target_compile_features(${CMAKE_PROJECT_NAME} PRIVATE cxx_std_17)
-target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE _USE_MATH_DEFINES NOMINMAX)
+target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE _USE_MATH_DEFINES NOMINMAX _DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR)
 
 set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})

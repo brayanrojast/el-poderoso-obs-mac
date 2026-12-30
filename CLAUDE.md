@@ -81,3 +81,5 @@ Hay otro Claude trabajando en este VPS, además de servicios en producción.
 - No se usa `obs_source_add_audio_capture_callback`: entrega los tiempos originales, sin el desfase ni las correcciones de OBS.
 - OBS no aplica al sonido en marcha un desfase que pasa de 0 a otro valor, solo el cambio siguiente: se pasa primero por 1 ms.
 - Una fuente que llega muy justa queda corrida un bloque (1024 muestras, 21 ms). Por eso se vuelve a medir después de aplicar y se afina.
+- Windows también se puede compilar y probar en el VPS, sin GitHub (2026-12-30, cuando la cuenta agotó su presupuesto de Actions): clang-cl 19 + xwin (por IPv4) en un entorno aislado, y OBS 32 y 33 de Windows en Wine 12 con `Renderer=OpenGL`. Con Wine 8 OBS se cierra solo, y con Direct3D se queda pegado. Guiones en `.dev/windows-desde-linux/`, fuera de Git.
+- Se define `_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR`: sin eso, un PC con librerías viejas de Visual C++ puede cerrar OBS al usar un candado.
