@@ -51,7 +51,7 @@ jobs:
 
   mac:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
-    runs-on: macos-15
+    runs-on: macos-15-intel  # compila para los dos procesadores; las macos-15 a veces no tienen cupo
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
