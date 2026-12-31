@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Baja un OBS, lo abre con el complemento ya instalado y corre su prueba. Uso: obs_real.sh 32|33 CARPETA_DE_SALIDA
+# Baja un OBS, lo abre con el complemento ya instalado y corre su prueba. Uso: obs_real.sh 32|32.0|33 CARPETA_DE_SALIDA
 set -uo pipefail
 serie="$1"; sal="$2"; mkdir -p "$sal"; sal="$(cd "$sal" && pwd)"
 v=$(gh api "repos/obsproject/obs-studio/releases?per_page=100" -q '.[]|select(.prerelease|not)|.tag_name' | grep "^$serie\." | head -1)
@@ -33,7 +33,8 @@ if [ "$(uname)" = Darwin ] && [ $c != 0 ]; then
   # Control: el mismo OBS sin el complemento. Si también se cierra, la falla no es nuestra
   d="$HOME/Library/Application Support/obs-studio/plugins"; mv "$d" "$d-aparte"; unset SINCRO_PRUEBA; rm -rf "$conf/basic"
   "$exe" --multi --disable-updater --disable-missing-files-check > "$sal/control.txt" 2>&1 & p=$!
-  sleep 20; if kill -0 $p 2>/dev/null; then echo "== CONTROL sin complemento: sigue abierto a los 20 s"; kill -9 $p; else wait $p; echo "== CONTROL sin complemento: también se cerró, código $?"; fi
+  sleep 20; if kill -0 $p 2>/dev/null; then echo "== CONTROL sin complemento: sigue abierto a los 20 s"; kill -9 $p; else wait $p; echo "== CONTROL sin complemento: también se cerró, código $?"; ajena=1; fi
   mv "$d-aparte" "$d"
+  [ "${ajena:-0}" = 1 ] && exit 3  # no se puede juzgar aquí: ese OBS falla solo en esta máquina
 fi
 exit 1

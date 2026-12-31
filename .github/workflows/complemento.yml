@@ -79,11 +79,17 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {name: instalador-mac, path: complemento-obs/release}
       - name: Instalar y probar en OBS 32 y 33
-        timeout-minutes: 10
+        timeout-minutes: 12
         run: |
           installer -pkg release/*.pkg -target CurrentUserHomeDirectory
           ls "$HOME/Library/Application Support/obs-studio/plugins"
-          f=0; for s in 32 33; do pruebas/obs_real.sh $s salida/$s || f=1; done; exit $f
+          # Un OBS que se cierra también sin el complemento no cuenta, pero cada serie debe pasar al menos una vez
+          f=0; b32=0; b33=0
+          for s in 32.0 32 33; do
+            c=0; pruebas/obs_real.sh $s salida/$s || c=$?
+            case $c in 0) case $s in 32*) b32=1;; *) b33=1;; esac;; 3) echo "== $s: no se puede juzgar aquí";; *) f=1;; esac
+          done
+          echo "== pasó en 32: $b32, en 33: $b33"; [ $f = 0 ] && [ $b32 = 1 ] && [ $b33 = 1 ]
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: "prueba-${{ matrix.maquina }}", path: complemento-obs/salida}
