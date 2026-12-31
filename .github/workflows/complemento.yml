@@ -56,6 +56,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Compilar
+        timeout-minutes: 15
         run: |
           sudo xcode-select --switch /Applications/Xcode_16.1.0.app/Contents/Developer || true
           .github/scripts/build-macos --config RelWithDebInfo

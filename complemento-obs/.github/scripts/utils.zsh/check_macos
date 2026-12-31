@@ -6,6 +6,6 @@ if (( ! ${+commands[brew]} )) {
   return 2
 }
 
-brew bundle --file ${SCRIPT_HOME}/.Brewfile
+HOMEBREW_NO_AUTO_UPDATE=1 brew bundle --no-upgrade --file ${SCRIPT_HOME}/.Brewfile
 rehash
 log_group
